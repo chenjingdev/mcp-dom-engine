@@ -20,5 +20,5 @@ PRD: [docs/product-requirements.md](./product-requirements.md)
 - [x] F-12 bridge fallback 구현: direct 기준 미달 또는 불가 시 bridge로 자동 전환되고 동일 인터페이스(`tools/list`, `tools/call`)를 유지한다. (증적: [docs/evidence/f-12.md](./evidence/f-12.md))
 - [x] F-13 호출 추적 구현: 모든 호출 결과에 `callId`, `durationMs`, `errorCode`, `transport`를 남겨 추적 가능하게 한다. (증적: [docs/evidence/f-13.md](./evidence/f-13.md))
 - [x] F-14 동등성 회귀 테스트 구현: `tools/list`와 화면 상태 일치, `tools/call`과 수동 UI 결과 동등성, click `+1` 보장을 자동 테스트로 고정한다. (증적: [docs/evidence/f-14.md](./evidence/f-14.md))
-- [ ] F-15 Quickstart 샘플 구현: 설치부터 첫 `tools/call` 성공까지 재현 가능한 예제 앱/문서를 제공한다.
+- [x] F-15 Quickstart 샘플 구현: 설치부터 첫 `tools/call` 성공까지 재현 가능한 예제 앱/문서를 제공한다. (증적: [docs/evidence/f-15.md](./evidence/f-15.md))
 - [ ] F-16 최종 사용자 QA 경로 구현: 연결 완료 후 명령 기반 클릭/카운트 검증을 수행하고 Pass 결과를 남길 수 있게 한다.

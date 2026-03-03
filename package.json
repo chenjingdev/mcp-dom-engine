@@ -43,9 +43,15 @@
     "build:strip": "node scripts/strip-mcp-meta.mjs --input ./index.html --output ./dist/index.html",
     "verify:dist:no-mcp-meta": "node scripts/verify-no-mcp-meta.mjs --dir ./dist",
     "build:production": "pnpm run build:manifest && pnpm run build:strip && pnpm run verify:dist:no-mcp-meta",
+    "quickstart:direct": "pnpm run build && pnpm node examples/quickstart/direct-first-tools-call.mjs",
+    "quickstart": "pnpm run quickstart:direct",
+    "test:quickstart": "pnpm run quickstart:direct",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && pnpm run test:quickstart",
     "prepack": "pnpm run build"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "peerDependencies": {
     "react": "^18.2.0 || ^19.0.0"
