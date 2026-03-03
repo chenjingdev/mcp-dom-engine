@@ -123,6 +123,40 @@ describe("F-06 tools/call dispatcher", () => {
     expect(response.result).toEqual(argumentsPayload);
   });
 
+  it("executes action when arguments satisfy the declared input schema", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn((context: { arguments: unknown }) => context.arguments);
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.set",
+        description: "Set counter value",
+        inputSchema: {
+          type: "object",
+          required: ["value"],
+          properties: {
+            value: { type: "number" },
+          },
+        },
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-3-schema-pass",
+      name: "counter.set",
+      arguments: {
+        value: 1,
+      },
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(response.result).toEqual({ value: 1 });
+  });
+
   it("rejects session mismatch before action execution", async () => {
     const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
     const execute = vi.fn(() => "ok");
@@ -201,6 +235,155 @@ describe("F-06 tools/call dispatcher", () => {
         arguments: undefined as unknown,
       }),
     ).rejects.toThrow("tools/call arguments field must not be undefined.");
+
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_ARGUMENT and does not execute when required field is missing", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.set",
+        description: "Set counter value",
+        inputSchema: {
+          type: "object",
+          required: ["value"],
+          properties: {
+            value: { type: "number" },
+          },
+        },
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    await expect(
+      engine.toolsCall({
+        sessionId: "session-a",
+        callId: "call-7",
+        name: "counter.set",
+        arguments: {},
+      }),
+    ).rejects.toMatchObject({
+      name: "InvalidToolCallArgumentError",
+      code: "INVALID_ARGUMENT",
+      callId: "call-7",
+      toolName: "counter.set",
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_ARGUMENT and does not execute on argument type mismatch", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.set",
+        description: "Set counter value",
+        inputSchema: {
+          type: "object",
+          required: ["value"],
+          properties: {
+            value: { type: "number" },
+          },
+        },
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    await expect(
+      engine.toolsCall({
+        sessionId: "session-a",
+        callId: "call-8",
+        name: "counter.set",
+        arguments: {
+          value: "invalid-number",
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: "InvalidToolCallArgumentError",
+      code: "INVALID_ARGUMENT",
+      callId: "call-8",
+      toolName: "counter.set",
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_ARGUMENT and does not execute when inputSchema is false", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.never",
+        description: "Never allow call",
+        inputSchema: false,
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    await expect(
+      engine.toolsCall({
+        sessionId: "session-a",
+        callId: "call-9",
+        name: "counter.never",
+        arguments: { any: "value" },
+      }),
+    ).rejects.toMatchObject({
+      name: "InvalidToolCallArgumentError",
+      code: "INVALID_ARGUMENT",
+      callId: "call-9",
+      toolName: "counter.never",
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_ARGUMENT and does not execute when nested schema definition is invalid", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.set",
+        description: "Set counter value",
+        inputSchema: {
+          type: "object",
+          properties: {
+            value: "number" as unknown as Record<string, unknown>,
+          },
+        },
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    await expect(
+      engine.toolsCall({
+        sessionId: "session-a",
+        callId: "call-10",
+        name: "counter.set",
+        arguments: {
+          value: "invalid-number",
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: "InvalidToolCallArgumentError",
+      code: "INVALID_ARGUMENT",
+      callId: "call-10",
+      toolName: "counter.set",
+    });
 
     expect(execute).not.toHaveBeenCalled();
   });

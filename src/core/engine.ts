@@ -1,3 +1,5 @@
+import { validateInputSchemaArguments } from "./input-schema-validator";
+import { InvalidToolCallArgumentError } from "./tools-call-error";
 import { createScopedToolRegistry, DEFAULT_SCOPE_IDS } from "./tool-registry";
 import type {
   CoreEngine,
@@ -200,6 +202,15 @@ class InMemoryCoreEngine implements CoreEngine {
 
     if (!tool.action) {
       throw new Error(`Tool "${normalizedRequest.name}" has no executable action definition.`);
+    }
+
+    const validationResult = validateInputSchemaArguments(tool.inputSchema, normalizedRequest.arguments);
+    if (!validationResult.valid) {
+      throw new InvalidToolCallArgumentError({
+        callId: normalizedRequest.callId,
+        toolName: tool.name,
+        issues: validationResult.issues,
+      });
     }
 
     const actionType = normalizeActionType(tool.action.type);
