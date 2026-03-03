@@ -1,11 +1,49 @@
 export interface CoreOptions {
   sessionId?: string;
+  screenId?: string;
+  registry?: ScopedToolRegistry;
 }
 
 export interface CoreEngine {
   readonly sessionId: string;
+  readonly screenId: string;
   registerTool(name: string): void;
+  registerActiveTools(tools: Iterable<CoreListedTool>): void;
+  replaceActiveTools(tools: Iterable<CoreListedTool>): void;
+  clearActiveTools(): void;
+  setActiveScreen(screenId: string): void;
   listTools(): string[];
+  toolsList(): ToolsListResponse;
+}
+
+export interface CoreListedTool {
+  name: string;
+  description: string;
+  inputSchema?: McpJsonSchemaSubset;
+}
+
+export interface ToolsListItem {
+  name: string;
+  description: string;
+  inputSchema: McpJsonSchemaSubset | null;
+}
+
+export interface ToolsListResponse {
+  sessionId: string;
+  screenId: string;
+  tools: ToolsListItem[];
+}
+
+export interface ToolScope {
+  sessionId: string;
+  screenId: string;
+}
+
+export interface ScopedToolRegistry {
+  registerTools(scope: ToolScope, tools: Iterable<CoreListedTool>): void;
+  replaceTools(scope: ToolScope, tools: Iterable<CoreListedTool>): void;
+  clearScreen(scope: ToolScope): void;
+  listTools(scope: ToolScope): ToolsListItem[];
 }
 
 export interface McpToolActionContract {

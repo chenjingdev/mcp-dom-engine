@@ -1,8 +1,11 @@
 export { createCoreEngine } from "./core/engine";
+export { createScopedToolRegistry } from "./core/tool-registry";
 export { parseMcpMetaContract, validateMcpMetaContract } from "./core/meta-contract";
 export type {
   CoreEngine,
+  CoreListedTool,
   CoreOptions,
+  ScopedToolRegistry,
   McpMetaAttributes,
   McpMetaContractError,
   McpMetaContractErrorCode,
@@ -13,4 +16,7 @@ export type {
   McpToolContract,
   ParseMcpMetaContractOptions,
   ParseMcpMetaContractResult,
+  ToolScope,
+  ToolsListItem,
+  ToolsListResponse,
 } from "./core/types";
