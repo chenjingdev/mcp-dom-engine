@@ -3,9 +3,15 @@ export { createDomClickEquivalenceAction } from "./core/click-equivalence-action
 export { createScopedToolRegistry } from "./core/tool-registry";
 export { parseMcpMetaContract, validateMcpMetaContract } from "./core/meta-contract";
 export type {
+  BridgeToolsCallContext,
+  BridgeToolsListContext,
+  CoreBridgeTransport,
+  CoreDirectTransportGuard,
+  CoreDirectTransportGuardContext,
   CoreEngine,
   CoreListedTool,
   CoreOptions,
+  CoreTransportOperation,
   DomClickActionTarget,
   DomClickEquivalenceActionFactoryOptions,
   DomClickEquivalenceActionResult,

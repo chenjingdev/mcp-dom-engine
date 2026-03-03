@@ -11,23 +11,36 @@ import {
 } from "./tools-call-error";
 import { createScopedToolRegistry, DEFAULT_SCOPE_IDS } from "./tool-registry";
 import type {
+  CoreBridgeTransport,
+  CoreDirectTransportGuard,
   CoreEngine,
   CoreListedTool,
   CoreOptions,
+  CoreTransportOperation,
   CoreToolsCallPolicy,
   CoreToolsCallPolicyDecision,
   ScopedToolRegistry,
   ToolScope,
-  ToolsCallTransport,
+  ToolsCallErrorCode,
   ToolsCallRequest,
   ToolsCallResponse,
+  ToolsCallTransport,
   ToolsListResponse,
 } from "./types";
 
 const DEFAULT_ACTION_TYPE = "click";
-const DEFAULT_TOOLS_CALL_TRANSPORT: ToolsCallTransport = "direct";
+const DIRECT_TOOLS_CALL_TRANSPORT: ToolsCallTransport = "direct";
 const FALLBACK_TOOLS_CALL_ERROR_CALL_ID = "invalid-call-id";
 const FALLBACK_TOOLS_CALL_ERROR_TOOL_NAME = "invalid-tool-name";
+const TOOLS_CALL_ERROR_CODES = new Set<ToolsCallErrorCode>([
+  "TOOL_NOT_FOUND",
+  "INVALID_ARGUMENT",
+  "TARGET_NOT_ACTIONABLE",
+  "STALE_TOOL",
+  "SESSION_MISMATCH",
+  "ACTION_EXECUTION_FAILED",
+  "POLICY_DENIED",
+]);
 
 function resolveScopeId(
   value: string | undefined,
@@ -234,8 +247,71 @@ function normalizeToolsCallRequest(request: ToolsCallRequest): ToolsCallRequest 
   };
 }
 
-function resolveToolsCallTransport(): ToolsCallTransport {
-  return DEFAULT_TOOLS_CALL_TRANSPORT;
+function normalizeBridgeTransport(bridgeTransport: CoreBridgeTransport | undefined): CoreBridgeTransport | undefined {
+  if (bridgeTransport === undefined) {
+    return undefined;
+  }
+
+  if (!isPlainObject(bridgeTransport)) {
+    throw new Error("bridgeTransport must be a plain object when provided.");
+  }
+
+  if (typeof bridgeTransport.toolsList !== "function") {
+    throw new Error("bridgeTransport.toolsList must be a function.");
+  }
+
+  if (typeof bridgeTransport.toolsCall !== "function") {
+    throw new Error("bridgeTransport.toolsCall must be a function.");
+  }
+
+  return bridgeTransport;
+}
+
+function isToolsCallErrorCode(value: unknown): value is ToolsCallErrorCode {
+  return typeof value === "string" && TOOLS_CALL_ERROR_CODES.has(value as ToolsCallErrorCode);
+}
+
+function assertBridgeToolsCallResponse(response: ToolsCallResponse): void {
+  if (!isPlainObject(response)) {
+    throw new Error("Bridge tools/call response must be a plain object.");
+  }
+
+  if (typeof response.isError !== "boolean") {
+    throw new Error("Bridge tools/call response isError must be a boolean.");
+  }
+
+  if (!response.isError) {
+    return;
+  }
+
+  if (!isPlainObject(response.error)) {
+    throw new Error("Bridge tools/call error response must include an error object.");
+  }
+
+  if (!isToolsCallErrorCode(response.error.code)) {
+    throw new Error("Bridge tools/call error response must include a valid error.code.");
+  }
+}
+
+function resolveToolsCallMetaErrorCode(response: ToolsCallResponse): ToolsCallResponse["_meta"]["errorCode"] {
+  if (response.isError) {
+    return response.error.code;
+  }
+
+  return null;
+}
+
+function withToolsCallResponseTransport(
+  response: ToolsCallResponse,
+  transport: ToolsCallTransport,
+): ToolsCallResponse {
+  return {
+    ...response,
+    _meta: {
+      errorCode: resolveToolsCallMetaErrorCode(response),
+      transport,
+    },
+  };
 }
 
 class InMemoryCoreEngine implements CoreEngine {
@@ -244,12 +320,16 @@ class InMemoryCoreEngine implements CoreEngine {
 
   private readonly registry: ScopedToolRegistry;
   private readonly toolsCallPolicy?: CoreToolsCallPolicy;
+  private readonly bridgeTransport?: CoreBridgeTransport;
+  private readonly directTransportGuard?: CoreDirectTransportGuard;
 
   constructor(options: CoreOptions = {}) {
     this.sessionId = resolveScopeId(options.sessionId, DEFAULT_SCOPE_IDS.sessionId, "Session");
     this.screenId = resolveScopeId(options.screenId, DEFAULT_SCOPE_IDS.screenId, "Screen");
     this.registry = options.registry ?? createScopedToolRegistry();
     this.toolsCallPolicy = options.toolsCallPolicy;
+    this.bridgeTransport = normalizeBridgeTransport(options.bridgeTransport);
+    this.directTransportGuard = options.directTransportGuard;
   }
 
   registerTool(name: string): void {
@@ -286,18 +366,125 @@ class InMemoryCoreEngine implements CoreEngine {
 
   toolsList(): ToolsListResponse {
     const scope = this.currentScope();
-    return {
-      sessionId: this.sessionId,
-      screenId: this.screenId,
-      scopeVersion: this.registry.getScopeVersion(scope),
-      tools: this.registry.listTools(scope),
-    };
+    const scopeVersion = this.registry.getScopeVersion(scope);
+    const transport = this.resolveTransport("tools/list", scope, scopeVersion);
+
+    if (transport === "bridge" && this.bridgeTransport) {
+      return this.bridgeTransport.toolsList({
+        sessionId: scope.sessionId,
+        screenId: scope.screenId,
+        scopeVersion,
+      });
+    }
+
+    return this.buildDirectToolsListResponse(scope, scopeVersion);
   }
 
   async toolsCall(request: ToolsCallRequest): Promise<ToolsCallResponse> {
     const scope = this.currentScope();
     const scopeVersion = this.registry.getScopeVersion(scope);
-    const transport = resolveToolsCallTransport();
+    const transport = this.resolveTransport("tools/call", scope, scopeVersion, request);
+
+    if (transport === "bridge" && this.bridgeTransport) {
+      return this.toolsCallWithBridge(scope, scopeVersion, request);
+    }
+
+    return this.toolsCallWithDirect(scope, scopeVersion, request);
+  }
+
+  private buildDirectToolsListResponse(scope: ToolScope, scopeVersion: number): ToolsListResponse {
+    return {
+      sessionId: scope.sessionId,
+      screenId: scope.screenId,
+      scopeVersion,
+      tools: this.registry.listTools(scope),
+    };
+  }
+
+  private resolveTransport(
+    operation: CoreTransportOperation,
+    scope: ToolScope,
+    scopeVersion: number,
+    request?: ToolsCallRequest,
+  ): ToolsCallTransport {
+    if (!this.bridgeTransport) {
+      return DIRECT_TOOLS_CALL_TRANSPORT;
+    }
+
+    if (!this.directTransportGuard) {
+      return DIRECT_TOOLS_CALL_TRANSPORT;
+    }
+
+    try {
+      const directAvailable = this.directTransportGuard({
+        sessionId: scope.sessionId,
+        screenId: scope.screenId,
+        scopeVersion,
+        operation,
+        request,
+      });
+
+      if (directAvailable === true) {
+        return DIRECT_TOOLS_CALL_TRANSPORT;
+      }
+
+      return "bridge";
+    } catch {
+      return "bridge";
+    }
+  }
+
+  private async toolsCallWithBridge(
+    scope: ToolScope,
+    scopeVersion: number,
+    request: ToolsCallRequest,
+  ): Promise<ToolsCallResponse> {
+    const transport: ToolsCallTransport = "bridge";
+    const bridgeTransport = this.bridgeTransport;
+    if (!bridgeTransport) {
+      return this.toolsCallWithDirect(scope, scopeVersion, request);
+    }
+
+    let normalizedRequest: ToolsCallRequest | null = null;
+    try {
+      try {
+        normalizedRequest = normalizeToolsCallRequest(request);
+      } catch (error) {
+        throw toInvalidToolsCallRequestError(request, error);
+      }
+
+      const response = await bridgeTransport.toolsCall({
+        sessionId: scope.sessionId,
+        screenId: scope.screenId,
+        scopeVersion,
+        request: normalizedRequest,
+      });
+      assertBridgeToolsCallResponse(response);
+
+      return withToolsCallResponseTransport(response, transport);
+    } catch (error) {
+      if (isStandardToolCallError(error)) {
+        return error.toResponse(scope, transport);
+      }
+
+      const bridgeExecutionReason = `Bridge transport execution failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`;
+
+      return new ActionExecutionFailedToolCallError({
+        callId: normalizedRequest?.callId ?? FALLBACK_TOOLS_CALL_ERROR_CALL_ID,
+        toolName: normalizedRequest?.name ?? FALLBACK_TOOLS_CALL_ERROR_TOOL_NAME,
+        reason: bridgeExecutionReason,
+      }).toResponse(scope, transport);
+    }
+  }
+
+  private async toolsCallWithDirect(
+    scope: ToolScope,
+    scopeVersion: number,
+    request: ToolsCallRequest,
+  ): Promise<ToolsCallResponse> {
+    const transport: ToolsCallTransport = DIRECT_TOOLS_CALL_TRANSPORT;
 
     try {
       let normalizedRequest: ToolsCallRequest;

@@ -3,6 +3,8 @@ export interface CoreOptions {
   screenId?: string;
   registry?: ScopedToolRegistry;
   toolsCallPolicy?: CoreToolsCallPolicy;
+  bridgeTransport?: CoreBridgeTransport;
+  directTransportGuard?: CoreDirectTransportGuard;
 }
 
 export interface CoreEngine {
@@ -19,6 +21,36 @@ export interface CoreEngine {
 }
 
 export type MaybePromise<T> = T | Promise<T>;
+
+export type CoreTransportOperation = "tools/list" | "tools/call";
+
+export interface CoreDirectTransportGuardContext {
+  sessionId: string;
+  screenId: string;
+  scopeVersion: number;
+  operation: CoreTransportOperation;
+  request?: ToolsCallRequest;
+}
+
+export type CoreDirectTransportGuard = (context: CoreDirectTransportGuardContext) => boolean;
+
+export interface BridgeToolsListContext {
+  sessionId: string;
+  screenId: string;
+  scopeVersion: number;
+}
+
+export interface BridgeToolsCallContext {
+  sessionId: string;
+  screenId: string;
+  scopeVersion: number;
+  request: ToolsCallRequest;
+}
+
+export interface CoreBridgeTransport {
+  toolsList: (context: BridgeToolsListContext) => ToolsListResponse;
+  toolsCall: (context: BridgeToolsCallContext) => MaybePromise<ToolsCallResponse>;
+}
 
 export interface CoreToolActionExecutionContext {
   sessionId: string;

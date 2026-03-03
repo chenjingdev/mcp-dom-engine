@@ -17,7 +17,7 @@ PRD: [docs/product-requirements.md](./product-requirements.md)
 - [x] F-09 표준 오류 모델 구현: `TOOL_NOT_FOUND`, `TARGET_NOT_ACTIONABLE`, `SESSION_MISMATCH`, `ACTION_EXECUTION_FAILED`, `POLICY_DENIED`를 일관 응답 형식으로 반환한다. (증적: [docs/evidence/f-09.md](./evidence/f-09.md))
 - [x] F-10 클릭 동등성 구현: 버튼 도구 호출이 실제 DOM click 핸들러를 동일 경로로 타고 카운트를 호출당 정확히 `+1` 증가시키도록 보장한다. (증적: [docs/evidence/f-10.md](./evidence/f-10.md))
 - [x] F-11 direct 연결 구현: direct 전송 경로를 기본값으로 제공하고 `_meta.transport=direct` 추적값을 노출한다. (증적: [docs/evidence/f-11.md](./evidence/f-11.md))
-- [ ] F-12 bridge fallback 구현: direct 기준 미달 또는 불가 시 bridge로 자동 전환되고 동일 인터페이스(`tools/list`, `tools/call`)를 유지한다.
+- [x] F-12 bridge fallback 구현: direct 기준 미달 또는 불가 시 bridge로 자동 전환되고 동일 인터페이스(`tools/list`, `tools/call`)를 유지한다. (증적: [docs/evidence/f-12.md](./evidence/f-12.md))
 - [ ] F-13 호출 추적 구현: 모든 호출 결과에 `callId`, `durationMs`, `errorCode`, `transport`를 남겨 추적 가능하게 한다.
 - [ ] F-14 동등성 회귀 테스트 구현: `tools/list`와 화면 상태 일치, `tools/call`과 수동 UI 결과 동등성, click `+1` 보장을 자동 테스트로 고정한다.
 - [ ] F-15 Quickstart 샘플 구현: 설치부터 첫 `tools/call` 성공까지 재현 가능한 예제 앱/문서를 제공한다.

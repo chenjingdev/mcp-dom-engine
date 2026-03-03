@@ -5,9 +5,15 @@ import { createDomClickEquivalenceAction } from "./core/click-equivalence-action
 import { createScopedToolRegistry } from "./core/tool-registry";
 import { parseMcpMetaContract, validateMcpMetaContract } from "./core/meta-contract";
 import type {
+  BridgeToolsCallContext,
+  BridgeToolsListContext,
+  CoreBridgeTransport,
+  CoreDirectTransportGuard,
+  CoreDirectTransportGuardContext,
   CoreEngine,
   CoreListedTool,
   CoreOptions,
+  CoreTransportOperation,
   DomClickActionTarget,
   DomClickEquivalenceActionFactoryOptions,
   DomClickEquivalenceActionResult,
@@ -36,7 +42,14 @@ import type {
 export function useMcpDomEngine(options: CoreOptions = {}): CoreEngine {
   return useMemo(
     () => createCoreEngine(options),
-    [options.sessionId, options.screenId, options.registry],
+    [
+      options.sessionId,
+      options.screenId,
+      options.registry,
+      options.toolsCallPolicy,
+      options.bridgeTransport,
+      options.directTransportGuard,
+    ],
   );
 }
 
@@ -45,9 +58,15 @@ export { createDomClickEquivalenceAction };
 export { createScopedToolRegistry };
 export { parseMcpMetaContract, validateMcpMetaContract };
 export type {
+  BridgeToolsCallContext,
+  BridgeToolsListContext,
+  CoreBridgeTransport,
+  CoreDirectTransportGuard,
+  CoreDirectTransportGuardContext,
   CoreEngine,
   CoreListedTool,
   CoreOptions,
+  CoreTransportOperation,
   DomClickActionTarget,
   DomClickEquivalenceActionFactoryOptions,
   DomClickEquivalenceActionResult,
