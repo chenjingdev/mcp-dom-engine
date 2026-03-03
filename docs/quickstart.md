@@ -46,3 +46,7 @@ pnpm run test
 
 ## 샘플 파일
 - `examples/quickstart/direct-first-tools-call.mjs`
+
+## 6) 최종 사용자 QA 게이트(F-16)
+연결 완료 후 명령 기반 클릭/카운트 Pass 기록이 필요하면 아래 문서를 따른다.
+- `docs/final-user-qa.md`

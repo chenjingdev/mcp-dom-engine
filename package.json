@@ -45,9 +45,12 @@
     "build:production": "pnpm run build:manifest && pnpm run build:strip && pnpm run verify:dist:no-mcp-meta",
     "quickstart:direct": "pnpm run build && pnpm node examples/quickstart/direct-first-tools-call.mjs",
     "quickstart": "pnpm run quickstart:direct",
+    "qa:f16": "pnpm run build && pnpm node examples/qa/f16-final-user-qa.mjs",
+    "qa:f16:evidence": "pnpm run build && pnpm node examples/qa/f16-final-user-qa.mjs --record ./docs/evidence/logs/f-16-qa-latest.json",
     "test:quickstart": "pnpm run quickstart:direct",
+    "test:qa:f16": "pnpm node examples/qa/f16-final-user-qa.mjs --no-record",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && pnpm run test:quickstart",
+    "test": "vitest run && pnpm run test:quickstart && pnpm run test:qa:f16",
     "prepack": "pnpm run build"
   },
   "engines": {
