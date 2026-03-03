@@ -1,10 +1,42 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createCoreEngine, createScopedToolRegistry } from "../src/index";
+import type { ToolsCallErrorCode, ToolsCallRequest, ToolsCallResponse } from "../src/core/types";
 
 describe("F-06 tools/call dispatcher", () => {
   function currentScopeVersion(engine: ReturnType<typeof createCoreEngine>): number {
     return engine.toolsList().scopeVersion;
+  }
+
+  function expectStandardErrorResponse(
+    response: ToolsCallResponse,
+    expected: {
+      code: ToolsCallErrorCode;
+      callId: string;
+      name: string;
+      details?: Record<string, unknown>;
+      messageIncludes?: string;
+    },
+  ): void {
+    expect(response.isError).toBe(true);
+    if (!response.isError) {
+      throw new Error("Expected tools/call to return an error response.");
+    }
+
+    expect(response.callId).toBe(expected.callId);
+    expect(response.name).toBe(expected.name);
+    expect(response.error.code).toBe(expected.code);
+    expect(response._meta.errorCode).toBe(expected.code);
+    expect(response.content).toHaveLength(1);
+    expect(response.content[0]).toEqual({
+      type: "text",
+      text: response.error.message,
+    });
+    expect(response.content[0]?.text).toContain(expected.code);
+    if (expected.messageIncludes) {
+      expect(response.error.message).toContain(expected.messageIncludes);
+    }
+    expect(response.error.details).toEqual(expected.details ?? {});
   }
 
   it("executes the declared action for a tool call", async () => {
@@ -47,6 +79,12 @@ describe("F-06 tools/call dispatcher", () => {
       screenId: "home",
       callId: "call-1",
       name: "counter.increment",
+      isError: false,
+      content: [],
+      error: null,
+      _meta: {
+        errorCode: null,
+      },
       action: { type: "submit" },
       result: {
         ok: true,
@@ -86,7 +124,14 @@ describe("F-06 tools/call dispatcher", () => {
       arguments: null,
       actionType: "click",
     });
+
+    expect(response.isError).toBe(false);
+    if (response.isError) {
+      throw new Error("Expected success response.");
+    }
+
     expect(response.action).toEqual({ type: "click" });
+    expect(response._meta.errorCode).toBeNull();
   });
 
   it("forwards request arguments and identifiers to the action execution context", async () => {
@@ -127,6 +172,12 @@ describe("F-06 tools/call dispatcher", () => {
       arguments: argumentsPayload,
       actionType: "set",
     });
+
+    expect(response.isError).toBe(false);
+    if (response.isError) {
+      throw new Error("Expected success response.");
+    }
+
     expect(response.result).toEqual(argumentsPayload);
   });
 
@@ -162,10 +213,15 @@ describe("F-06 tools/call dispatcher", () => {
     });
 
     expect(execute).toHaveBeenCalledTimes(1);
+    expect(response.isError).toBe(false);
+    if (response.isError) {
+      throw new Error("Expected success response.");
+    }
+
     expect(response.result).toEqual({ value: 1 });
   });
 
-  it("rejects session mismatch before action execution", async () => {
+  it("returns SESSION_MISMATCH before action execution", async () => {
     const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
     const execute = vi.fn(() => "ok");
 
@@ -179,16 +235,23 @@ describe("F-06 tools/call dispatcher", () => {
       },
     ]);
 
-    await expect(
-      engine.toolsCall({
-        sessionId: "session-b",
-        callId: "call-4",
-        name: "counter.increment",
-        arguments: {},
-        scopeVersion: currentScopeVersion(engine),
-      }),
-    ).rejects.toThrow('tools/call sessionId mismatch: expected "session-a" but received "session-b".');
+    const response = await engine.toolsCall({
+      sessionId: "session-b",
+      callId: "call-4",
+      name: "counter.increment",
+      arguments: {},
+      scopeVersion: currentScopeVersion(engine),
+    });
 
+    expectStandardErrorResponse(response, {
+      code: "SESSION_MISMATCH",
+      callId: "call-4",
+      name: "counter.increment",
+      details: {
+        expectedSessionId: "session-a",
+        receivedSessionId: "session-b",
+      },
+    });
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -218,6 +281,11 @@ describe("F-06 tools/call dispatcher", () => {
       scopeVersion: currentScopeVersion(engine),
     });
 
+    expect(response.isError).toBe(false);
+    if (response.isError) {
+      throw new Error("Expected success response.");
+    }
+
     expect(response.screenId).toBe("home");
     expect(response.result).toEqual({ executedOnScreen: "home" });
     expect(engine.screenId).toBe("settings");
@@ -246,11 +314,16 @@ describe("F-06 tools/call dispatcher", () => {
       scopeVersion,
     });
 
+    expect(response.isError).toBe(false);
+    if (response.isError) {
+      throw new Error("Expected success response.");
+    }
+
     expect(response.result).toBe("ok");
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects stale scopeVersion after route transition with STALE_TOOL", async () => {
+  it("returns STALE_TOOL after route transition", async () => {
     const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
     const homeExecute = vi.fn(() => "home");
     const settingsExecute = vi.fn(() => "settings");
@@ -277,28 +350,28 @@ describe("F-06 tools/call dispatcher", () => {
       },
     ]);
 
-    await expect(
-      engine.toolsCall({
-        sessionId: "session-a",
-        callId: "call-5-stale-route",
-        name: "counter.increment",
-        arguments: { step: 1 },
-        scopeVersion: staleScopeVersion,
-      }),
-    ).rejects.toMatchObject({
-      name: "StaleToolCallError",
-      code: "STALE_TOOL",
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
       callId: "call-5-stale-route",
-      toolName: "counter.increment",
-      requestedScopeVersion: staleScopeVersion,
-      currentScopeVersion: engine.toolsList().scopeVersion,
+      name: "counter.increment",
+      arguments: { step: 1 },
+      scopeVersion: staleScopeVersion,
     });
 
+    expectStandardErrorResponse(response, {
+      code: "STALE_TOOL",
+      callId: "call-5-stale-route",
+      name: "counter.increment",
+      details: {
+        requestedScopeVersion: staleScopeVersion,
+        currentScopeVersion: engine.toolsList().scopeVersion,
+      },
+    });
     expect(homeExecute).not.toHaveBeenCalled();
     expect(settingsExecute).not.toHaveBeenCalled();
   });
 
-  it("rejects stale scopeVersion after clear lifecycle with STALE_TOOL", async () => {
+  it("returns STALE_TOOL after clear lifecycle", async () => {
     const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
     const execute = vi.fn(() => "ok");
 
@@ -314,27 +387,27 @@ describe("F-06 tools/call dispatcher", () => {
     const staleScopeVersion = engine.toolsList().scopeVersion;
     engine.clearActiveTools();
 
-    await expect(
-      engine.toolsCall({
-        sessionId: "session-a",
-        callId: "call-5-stale-clear",
-        name: "counter.increment",
-        arguments: { step: 1 },
-        scopeVersion: staleScopeVersion,
-      }),
-    ).rejects.toMatchObject({
-      name: "StaleToolCallError",
-      code: "STALE_TOOL",
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
       callId: "call-5-stale-clear",
-      toolName: "counter.increment",
-      requestedScopeVersion: staleScopeVersion,
-      currentScopeVersion: engine.toolsList().scopeVersion,
+      name: "counter.increment",
+      arguments: { step: 1 },
+      scopeVersion: staleScopeVersion,
     });
 
+    expectStandardErrorResponse(response, {
+      code: "STALE_TOOL",
+      callId: "call-5-stale-clear",
+      name: "counter.increment",
+      details: {
+        requestedScopeVersion: staleScopeVersion,
+        currentScopeVersion: engine.toolsList().scopeVersion,
+      },
+    });
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("rejects stale calls across shared registry engines on the same scope", async () => {
+  it("returns STALE_TOOL for stale calls across shared registry engines on the same scope", async () => {
     const registry = createScopedToolRegistry();
     const engineA = createCoreEngine({ sessionId: "session-a", screenId: "home", registry });
     const engineB = createCoreEngine({ sessionId: "session-a", screenId: "home", registry });
@@ -362,28 +435,261 @@ describe("F-06 tools/call dispatcher", () => {
       },
     ]);
 
-    await expect(
-      engineA.toolsCall({
-        sessionId: "session-a",
-        callId: "call-shared-stale",
-        name: "counter.increment",
-        arguments: { step: 1 },
-        scopeVersion: staleScopeVersion,
-      }),
-    ).rejects.toMatchObject({
-      name: "StaleToolCallError",
-      code: "STALE_TOOL",
+    const response = await engineA.toolsCall({
+      sessionId: "session-a",
       callId: "call-shared-stale",
-      toolName: "counter.increment",
-      requestedScopeVersion: staleScopeVersion,
-      currentScopeVersion: engineA.toolsList().scopeVersion,
+      name: "counter.increment",
+      arguments: { step: 1 },
+      scopeVersion: staleScopeVersion,
     });
 
+    expectStandardErrorResponse(response, {
+      code: "STALE_TOOL",
+      callId: "call-shared-stale",
+      name: "counter.increment",
+      details: {
+        requestedScopeVersion: staleScopeVersion,
+        currentScopeVersion: engineA.toolsList().scopeVersion,
+      },
+    });
     expect(executeA).not.toHaveBeenCalled();
     expect(executeB).not.toHaveBeenCalled();
   });
 
-  it("rejects undefined arguments payloads", async () => {
+  it("returns TOOL_NOT_FOUND for unknown tools", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-not-found",
+      name: "counter.missing",
+      arguments: {},
+      scopeVersion: currentScopeVersion(engine),
+    });
+
+    expectStandardErrorResponse(response, {
+      code: "TOOL_NOT_FOUND",
+      callId: "call-not-found",
+      name: "counter.missing",
+    });
+  });
+
+  it("returns TARGET_NOT_ACTIONABLE when action is missing", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.preview",
+        description: "Preview counter",
+      },
+    ]);
+
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-target-not-actionable",
+      name: "counter.preview",
+      arguments: {},
+      scopeVersion: currentScopeVersion(engine),
+    });
+
+    expectStandardErrorResponse(response, {
+      code: "TARGET_NOT_ACTIONABLE",
+      callId: "call-target-not-actionable",
+      name: "counter.preview",
+    });
+  });
+
+  it("returns ACTION_EXECUTION_FAILED when action throws", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn(() => {
+      throw new Error("execution exploded");
+    });
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.explode",
+        description: "Throw an error",
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-action-failed",
+      name: "counter.explode",
+      arguments: {},
+      scopeVersion: currentScopeVersion(engine),
+    });
+
+    expectStandardErrorResponse(response, {
+      code: "ACTION_EXECUTION_FAILED",
+      callId: "call-action-failed",
+      name: "counter.explode",
+      details: {
+        reason: "execution exploded",
+      },
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns ACTION_EXECUTION_FAILED with fallback reason for blank error messages", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn(() => {
+      throw new Error("   ");
+    });
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.explode",
+        description: "Throw an empty error",
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-action-empty-error",
+      name: "counter.explode",
+      arguments: {},
+      scopeVersion: currentScopeVersion(engine),
+    });
+
+    expectStandardErrorResponse(response, {
+      code: "ACTION_EXECUTION_FAILED",
+      callId: "call-action-empty-error",
+      name: "counter.explode",
+      details: {
+        reason: "Unknown execution failure.",
+      },
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns POLICY_DENIED when policy hook denies execution", async () => {
+    const engine = createCoreEngine({
+      sessionId: "session-a",
+      screenId: "home",
+      toolsCallPolicy: () => ({
+        allowed: false,
+        reason: "blocked by test policy",
+      }),
+    });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment counter",
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-policy-denied",
+      name: "counter.increment",
+      arguments: {},
+      scopeVersion: currentScopeVersion(engine),
+    });
+
+    expectStandardErrorResponse(response, {
+      code: "POLICY_DENIED",
+      callId: "call-policy-denied",
+      name: "counter.increment",
+      details: {
+        reason: "blocked by test policy",
+      },
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns POLICY_DENIED when policy hook throws", async () => {
+    const engine = createCoreEngine({
+      sessionId: "session-a",
+      screenId: "home",
+      toolsCallPolicy: () => {
+        throw new Error("policy exploded");
+      },
+    });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment counter",
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-policy-throws",
+      name: "counter.increment",
+      arguments: {},
+      scopeVersion: currentScopeVersion(engine),
+    });
+
+    expectStandardErrorResponse(response, {
+      code: "POLICY_DENIED",
+      callId: "call-policy-throws",
+      name: "counter.increment",
+      details: {
+        reason: "Policy evaluation failed: policy exploded",
+      },
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns POLICY_DENIED when policy hook returns an invalid decision payload", async () => {
+    const engine = createCoreEngine({
+      sessionId: "session-a",
+      screenId: "home",
+      toolsCallPolicy: () =>
+        ({
+          allowed: "no",
+        }) as unknown as { allowed: boolean },
+    });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment counter",
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-policy-invalid-decision",
+      name: "counter.increment",
+      arguments: {},
+      scopeVersion: currentScopeVersion(engine),
+    });
+
+    expectStandardErrorResponse(response, {
+      code: "POLICY_DENIED",
+      callId: "call-policy-invalid-decision",
+      name: "counter.increment",
+      messageIncludes: "Policy evaluation failed",
+      details: {
+        reason: "Policy evaluation failed: tools/call policy decision.allowed must be a boolean.",
+      },
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_ARGUMENT when arguments payload is undefined", async () => {
     const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
     const execute = vi.fn(() => "ok");
 
@@ -397,16 +703,105 @@ describe("F-06 tools/call dispatcher", () => {
       },
     ]);
 
-    await expect(
-      engine.toolsCall({
-        sessionId: "session-a",
-        callId: "call-6",
-        name: "counter.increment",
-        arguments: undefined as unknown,
-        scopeVersion: currentScopeVersion(engine),
-      }),
-    ).rejects.toThrow("tools/call arguments field must not be undefined.");
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-6",
+      name: "counter.increment",
+      arguments: undefined as unknown,
+      scopeVersion: currentScopeVersion(engine),
+    });
 
+    expectStandardErrorResponse(response, {
+      code: "INVALID_ARGUMENT",
+      callId: "call-6",
+      name: "counter.increment",
+      messageIncludes: "tools/call arguments field must not be undefined.",
+      details: {
+        issues: [
+          {
+            path: "$.request",
+            message: "tools/call arguments field must not be undefined.",
+          },
+        ],
+      },
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_ARGUMENT when scopeVersion field is missing", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment counter",
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-missing-scope-version",
+      name: "counter.increment",
+      arguments: {},
+    } as unknown as ToolsCallRequest);
+
+    expectStandardErrorResponse(response, {
+      code: "INVALID_ARGUMENT",
+      callId: "call-missing-scope-version",
+      name: "counter.increment",
+      messageIncludes: "tools/call scopeVersion field is required.",
+      details: {
+        issues: [
+          {
+            path: "$.request",
+            message: "tools/call scopeVersion field is required.",
+          },
+        ],
+      },
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_ARGUMENT when sessionId has an invalid type", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment counter",
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    const response = await engine.toolsCall({
+      sessionId: 123,
+      callId: "call-invalid-session-id",
+      name: "counter.increment",
+      arguments: {},
+      scopeVersion: currentScopeVersion(engine),
+    } as unknown as ToolsCallRequest);
+
+    expectStandardErrorResponse(response, {
+      code: "INVALID_ARGUMENT",
+      callId: "call-invalid-session-id",
+      name: "counter.increment",
+      messageIncludes: "tools/call sessionId must be a string.",
+      details: {
+        issues: [
+          {
+            path: "$.request",
+            message: "tools/call sessionId must be a string.",
+          },
+        ],
+      },
+    });
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -431,21 +826,27 @@ describe("F-06 tools/call dispatcher", () => {
       },
     ]);
 
-    await expect(
-      engine.toolsCall({
-        sessionId: "session-a",
-        callId: "call-7",
-        name: "counter.set",
-        arguments: {},
-        scopeVersion: currentScopeVersion(engine),
-      }),
-    ).rejects.toMatchObject({
-      name: "InvalidToolCallArgumentError",
-      code: "INVALID_ARGUMENT",
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
       callId: "call-7",
-      toolName: "counter.set",
+      name: "counter.set",
+      arguments: {},
+      scopeVersion: currentScopeVersion(engine),
     });
 
+    expectStandardErrorResponse(response, {
+      code: "INVALID_ARGUMENT",
+      callId: "call-7",
+      name: "counter.set",
+      details: {
+        issues: [
+          {
+            path: "$.value",
+            message: 'Required property "value" is missing.',
+          },
+        ],
+      },
+    });
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -470,23 +871,29 @@ describe("F-06 tools/call dispatcher", () => {
       },
     ]);
 
-    await expect(
-      engine.toolsCall({
-        sessionId: "session-a",
-        callId: "call-8",
-        name: "counter.set",
-        arguments: {
-          value: "invalid-number",
-        },
-        scopeVersion: currentScopeVersion(engine),
-      }),
-    ).rejects.toMatchObject({
-      name: "InvalidToolCallArgumentError",
-      code: "INVALID_ARGUMENT",
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
       callId: "call-8",
-      toolName: "counter.set",
+      name: "counter.set",
+      arguments: {
+        value: "invalid-number",
+      },
+      scopeVersion: currentScopeVersion(engine),
     });
 
+    expectStandardErrorResponse(response, {
+      code: "INVALID_ARGUMENT",
+      callId: "call-8",
+      name: "counter.set",
+      details: {
+        issues: [
+          {
+            path: "$.value",
+            message: "Expected type number but received string.",
+          },
+        ],
+      },
+    });
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -505,21 +912,27 @@ describe("F-06 tools/call dispatcher", () => {
       },
     ]);
 
-    await expect(
-      engine.toolsCall({
-        sessionId: "session-a",
-        callId: "call-9",
-        name: "counter.never",
-        arguments: { any: "value" },
-        scopeVersion: currentScopeVersion(engine),
-      }),
-    ).rejects.toMatchObject({
-      name: "InvalidToolCallArgumentError",
-      code: "INVALID_ARGUMENT",
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
       callId: "call-9",
-      toolName: "counter.never",
+      name: "counter.never",
+      arguments: { any: "value" },
+      scopeVersion: currentScopeVersion(engine),
     });
 
+    expectStandardErrorResponse(response, {
+      code: "INVALID_ARGUMENT",
+      callId: "call-9",
+      name: "counter.never",
+      details: {
+        issues: [
+          {
+            path: "$",
+            message: "Value is disallowed by schema.",
+          },
+        ],
+      },
+    });
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -543,23 +956,29 @@ describe("F-06 tools/call dispatcher", () => {
       },
     ]);
 
-    await expect(
-      engine.toolsCall({
-        sessionId: "session-a",
-        callId: "call-10",
-        name: "counter.set",
-        arguments: {
-          value: "invalid-number",
-        },
-        scopeVersion: currentScopeVersion(engine),
-      }),
-    ).rejects.toMatchObject({
-      name: "InvalidToolCallArgumentError",
-      code: "INVALID_ARGUMENT",
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
       callId: "call-10",
-      toolName: "counter.set",
+      name: "counter.set",
+      arguments: {
+        value: "invalid-number",
+      },
+      scopeVersion: currentScopeVersion(engine),
     });
 
+    expectStandardErrorResponse(response, {
+      code: "INVALID_ARGUMENT",
+      callId: "call-10",
+      name: "counter.set",
+      details: {
+        issues: [
+          {
+            path: "$.value",
+            message: "Schema property definition is invalid.",
+          },
+        ],
+      },
+    });
     expect(execute).not.toHaveBeenCalled();
   });
 });

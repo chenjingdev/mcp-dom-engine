@@ -1,10 +1,21 @@
 import { validateInputSchemaArguments } from "./input-schema-validator";
-import { InvalidToolCallArgumentError, StaleToolCallError } from "./tools-call-error";
+import {
+  ActionExecutionFailedToolCallError,
+  InvalidToolCallArgumentError,
+  PolicyDeniedToolCallError,
+  SessionMismatchToolCallError,
+  StaleToolCallError,
+  TargetNotActionableToolCallError,
+  ToolNotFoundToolCallError,
+  isStandardToolCallError,
+} from "./tools-call-error";
 import { createScopedToolRegistry, DEFAULT_SCOPE_IDS } from "./tool-registry";
 import type {
   CoreEngine,
   CoreListedTool,
   CoreOptions,
+  CoreToolsCallPolicy,
+  CoreToolsCallPolicyDecision,
   ScopedToolRegistry,
   ToolScope,
   ToolsCallRequest,
@@ -13,6 +24,8 @@ import type {
 } from "./types";
 
 const DEFAULT_ACTION_TYPE = "click";
+const FALLBACK_TOOLS_CALL_ERROR_CALL_ID = "invalid-call-id";
+const FALLBACK_TOOLS_CALL_ERROR_TOOL_NAME = "invalid-tool-name";
 
 function resolveScopeId(
   value: string | undefined,
@@ -121,6 +134,77 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
+function normalizeToolsCallErrorIdentifier(value: unknown, fallback: string): string {
+  if (typeof value !== "string") {
+    return fallback;
+  }
+
+  const normalized = value.trim();
+  return normalized || fallback;
+}
+
+function resolveToolsCallErrorIdentity(request: unknown): { callId: string; toolName: string } {
+  if (!isPlainObject(request)) {
+    return {
+      callId: FALLBACK_TOOLS_CALL_ERROR_CALL_ID,
+      toolName: FALLBACK_TOOLS_CALL_ERROR_TOOL_NAME,
+    };
+  }
+
+  return {
+    callId: normalizeToolsCallErrorIdentifier(request.callId, FALLBACK_TOOLS_CALL_ERROR_CALL_ID),
+    toolName: normalizeToolsCallErrorIdentifier(request.name, FALLBACK_TOOLS_CALL_ERROR_TOOL_NAME),
+  };
+}
+
+function toInvalidToolsCallRequestError(request: unknown, reason: unknown): InvalidToolCallArgumentError {
+  const { callId, toolName } = resolveToolsCallErrorIdentity(request);
+  const message = reason instanceof Error ? reason.message : String(reason);
+
+  return new InvalidToolCallArgumentError({
+    callId,
+    toolName,
+    issues: [
+      {
+        path: "$.request",
+        message,
+      },
+    ],
+  });
+}
+
+function normalizeToolsCallPolicyDecision(decision: CoreToolsCallPolicyDecision): CoreToolsCallPolicyDecision {
+  if (!isPlainObject(decision)) {
+    throw new Error("tools/call policy decision must be a plain object.");
+  }
+
+  if (typeof decision.allowed !== "boolean") {
+    throw new Error("tools/call policy decision.allowed must be a boolean.");
+  }
+
+  if (decision.reason === undefined) {
+    return {
+      allowed: decision.allowed,
+    };
+  }
+
+  if (typeof decision.reason !== "string") {
+    throw new Error("tools/call policy decision.reason must be a string when provided.");
+  }
+
+  const normalizedReason = decision.reason.trim();
+  if (!normalizedReason) {
+    return {
+      allowed: decision.allowed,
+    };
+  }
+
+  return {
+    allowed: decision.allowed,
+    reason: normalizedReason,
+  };
+}
+
 function normalizeToolsCallRequest(request: ToolsCallRequest): ToolsCallRequest {
   if (!isPlainObject(request)) {
     throw new Error("tools/call request must be a plain object.");
@@ -153,11 +237,13 @@ class InMemoryCoreEngine implements CoreEngine {
   public screenId: string;
 
   private readonly registry: ScopedToolRegistry;
+  private readonly toolsCallPolicy?: CoreToolsCallPolicy;
 
   constructor(options: CoreOptions = {}) {
     this.sessionId = resolveScopeId(options.sessionId, DEFAULT_SCOPE_IDS.sessionId, "Session");
     this.screenId = resolveScopeId(options.screenId, DEFAULT_SCOPE_IDS.screenId, "Screen");
     this.registry = options.registry ?? createScopedToolRegistry();
+    this.toolsCallPolicy = options.toolsCallPolicy;
   }
 
   registerTool(name: string): void {
@@ -203,61 +289,132 @@ class InMemoryCoreEngine implements CoreEngine {
   }
 
   async toolsCall(request: ToolsCallRequest): Promise<ToolsCallResponse> {
-    const normalizedRequest = normalizeToolsCallRequest(request);
     const scope = this.currentScope();
     const scopeVersion = this.registry.getScopeVersion(scope);
 
-    if (normalizedRequest.sessionId !== this.sessionId) {
-      throw new Error(
-        `tools/call sessionId mismatch: expected "${this.sessionId}" but received "${normalizedRequest.sessionId}".`,
-      );
+    try {
+      let normalizedRequest: ToolsCallRequest;
+      try {
+        normalizedRequest = normalizeToolsCallRequest(request);
+      } catch (error) {
+        throw toInvalidToolsCallRequestError(request, error);
+      }
+
+      if (normalizedRequest.sessionId !== this.sessionId) {
+        throw new SessionMismatchToolCallError({
+          callId: normalizedRequest.callId,
+          toolName: normalizedRequest.name,
+          expectedSessionId: this.sessionId,
+          receivedSessionId: normalizedRequest.sessionId,
+        });
+      }
+
+      if (normalizedRequest.scopeVersion !== scopeVersion) {
+        throw new StaleToolCallError({
+          callId: normalizedRequest.callId,
+          toolName: normalizedRequest.name,
+          requestedScopeVersion: normalizedRequest.scopeVersion,
+          currentScopeVersion: scopeVersion,
+        });
+      }
+
+      const tool = this.registry.getTool(scope, normalizedRequest.name);
+      if (!tool) {
+        throw new ToolNotFoundToolCallError({
+          callId: normalizedRequest.callId,
+          toolName: normalizedRequest.name,
+        });
+      }
+
+      if (!tool.action) {
+        throw new TargetNotActionableToolCallError({
+          callId: normalizedRequest.callId,
+          toolName: normalizedRequest.name,
+        });
+      }
+
+      const validationResult = validateInputSchemaArguments(tool.inputSchema, normalizedRequest.arguments);
+      if (!validationResult.valid) {
+        throw new InvalidToolCallArgumentError({
+          callId: normalizedRequest.callId,
+          toolName: tool.name,
+          issues: validationResult.issues,
+        });
+      }
+
+      const actionType = normalizeActionType(tool.action.type);
+
+      if (this.toolsCallPolicy) {
+        try {
+          const policyDecision = normalizeToolsCallPolicyDecision(
+            await this.toolsCallPolicy({
+              sessionId: scope.sessionId,
+              screenId: scope.screenId,
+              callId: normalizedRequest.callId,
+              name: tool.name,
+              arguments: normalizedRequest.arguments,
+              actionType,
+            }),
+          );
+
+          if (!policyDecision.allowed) {
+            throw new PolicyDeniedToolCallError({
+              callId: normalizedRequest.callId,
+              toolName: tool.name,
+              reason: policyDecision.reason,
+            });
+          }
+        } catch (error) {
+          if (isStandardToolCallError(error)) {
+            throw error;
+          }
+
+          throw new PolicyDeniedToolCallError({
+            callId: normalizedRequest.callId,
+            toolName: tool.name,
+            reason: `Policy evaluation failed: ${error instanceof Error ? error.message : String(error)}`,
+          });
+        }
+      }
+
+      try {
+        const result = await tool.action.execute({
+          sessionId: scope.sessionId,
+          screenId: scope.screenId,
+          callId: normalizedRequest.callId,
+          name: tool.name,
+          arguments: normalizedRequest.arguments,
+          actionType,
+        });
+
+        return {
+          sessionId: scope.sessionId,
+          screenId: scope.screenId,
+          callId: normalizedRequest.callId,
+          name: tool.name,
+          isError: false,
+          content: [],
+          error: null,
+          _meta: {
+            errorCode: null,
+          },
+          action: { type: actionType },
+          result,
+        };
+      } catch (error) {
+        throw new ActionExecutionFailedToolCallError({
+          callId: normalizedRequest.callId,
+          toolName: tool.name,
+          reason: error,
+        });
+      }
+    } catch (error) {
+      if (isStandardToolCallError(error)) {
+        return error.toResponse(scope);
+      }
+
+      throw error;
     }
-
-    if (normalizedRequest.scopeVersion !== scopeVersion) {
-      throw new StaleToolCallError({
-        callId: normalizedRequest.callId,
-        toolName: normalizedRequest.name,
-        requestedScopeVersion: normalizedRequest.scopeVersion,
-        currentScopeVersion: scopeVersion,
-      });
-    }
-
-    const tool = this.registry.getTool(scope, normalizedRequest.name);
-    if (!tool) {
-      throw new Error(`Tool "${normalizedRequest.name}" is not registered on the active screen.`);
-    }
-
-    if (!tool.action) {
-      throw new Error(`Tool "${normalizedRequest.name}" has no executable action definition.`);
-    }
-
-    const validationResult = validateInputSchemaArguments(tool.inputSchema, normalizedRequest.arguments);
-    if (!validationResult.valid) {
-      throw new InvalidToolCallArgumentError({
-        callId: normalizedRequest.callId,
-        toolName: tool.name,
-        issues: validationResult.issues,
-      });
-    }
-
-    const actionType = normalizeActionType(tool.action.type);
-    const result = await tool.action.execute({
-      sessionId: scope.sessionId,
-      screenId: scope.screenId,
-      callId: normalizedRequest.callId,
-      name: tool.name,
-      arguments: normalizedRequest.arguments,
-      actionType,
-    });
-
-    return {
-      sessionId: scope.sessionId,
-      screenId: scope.screenId,
-      callId: normalizedRequest.callId,
-      name: tool.name,
-      action: { type: actionType },
-      result,
-    };
   }
 
   private currentScope(): ToolScope {

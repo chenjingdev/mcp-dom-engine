@@ -2,6 +2,7 @@ export interface CoreOptions {
   sessionId?: string;
   screenId?: string;
   registry?: ScopedToolRegistry;
+  toolsCallPolicy?: CoreToolsCallPolicy;
 }
 
 export interface CoreEngine {
@@ -33,6 +34,24 @@ export interface CoreToolActionDefinition {
   execute: (context: CoreToolActionExecutionContext) => MaybePromise<unknown>;
 }
 
+export interface CoreToolsCallPolicyContext {
+  sessionId: string;
+  screenId: string;
+  callId: string;
+  name: string;
+  arguments: unknown;
+  actionType: string;
+}
+
+export interface CoreToolsCallPolicyDecision {
+  allowed: boolean;
+  reason?: string;
+}
+
+export type CoreToolsCallPolicy = (
+  context: CoreToolsCallPolicyContext,
+) => MaybePromise<CoreToolsCallPolicyDecision>;
+
 export interface CoreListedTool {
   name: string;
   description: string;
@@ -61,14 +80,55 @@ export interface ToolsCallRequest {
   scopeVersion: number;
 }
 
-export interface ToolsCallResponse {
+export type ToolsCallErrorCode =
+  | "TOOL_NOT_FOUND"
+  | "INVALID_ARGUMENT"
+  | "TARGET_NOT_ACTIONABLE"
+  | "STALE_TOOL"
+  | "SESSION_MISMATCH"
+  | "ACTION_EXECUTION_FAILED"
+  | "POLICY_DENIED";
+
+export interface ToolsCallMessageContent {
+  type: "text";
+  text: string;
+}
+
+export interface ToolsCallErrorPayload {
+  code: ToolsCallErrorCode;
+  message: string;
+  details: Record<string, unknown>;
+}
+
+export interface ToolsCallMeta {
+  errorCode: ToolsCallErrorCode | null;
+}
+
+export interface ToolsCallSuccessResponse {
   sessionId: string;
   screenId: string;
   callId: string;
   name: string;
+  isError: false;
+  content: ToolsCallMessageContent[];
+  error: null;
+  _meta: ToolsCallMeta;
   action: McpToolActionContract;
   result: unknown;
 }
+
+export interface ToolsCallErrorResponse {
+  sessionId: string;
+  screenId: string;
+  callId: string;
+  name: string;
+  isError: true;
+  content: ToolsCallMessageContent[];
+  error: ToolsCallErrorPayload;
+  _meta: ToolsCallMeta;
+}
+
+export type ToolsCallResponse = ToolsCallSuccessResponse | ToolsCallErrorResponse;
 
 export interface ToolScope {
   sessionId: string;
