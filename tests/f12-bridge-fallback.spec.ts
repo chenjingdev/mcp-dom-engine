@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createCoreEngine } from "../src/index";
-import type { CoreBridgeTransport, ToolsCallResponse, ToolsListResponse } from "../src/core/types";
+import type { CoreBridgeTransport, ToolsCallRequest, ToolsCallResponse, ToolsListResponse } from "../src/core/types";
+
+function expectDurationMs(durationMs: number): void {
+  expect(Number.isInteger(durationMs)).toBe(true);
+  expect(durationMs).toBeGreaterThanOrEqual(0);
+}
 
 describe("F-12 bridge fallback", () => {
   it("keeps direct path when direct criteria are satisfied", async () => {
@@ -23,6 +28,7 @@ describe("F-12 bridge fallback", () => {
       _meta: {
         errorCode: null,
         transport: "bridge",
+        durationMs: 0,
       },
       action: { type: "submit" },
       result: { source: "bridge" },
@@ -68,6 +74,7 @@ describe("F-12 bridge fallback", () => {
     expect(response.isError).toBe(false);
     if (!response.isError) {
       expect(response._meta.transport).toBe("direct");
+      expectDurationMs(response._meta.durationMs);
       expect(response.result).toEqual({ source: "direct" });
     }
   });
@@ -85,6 +92,7 @@ describe("F-12 bridge fallback", () => {
       _meta: {
         errorCode: null,
         transport: "direct",
+        durationMs: 0,
       },
       action: { type: "submit" },
       result: { source: "bridge" },
@@ -129,10 +137,11 @@ describe("F-12 bridge fallback", () => {
     expect(response.isError).toBe(false);
     if (!response.isError) {
       expect(response.result).toEqual({ source: "bridge" });
-      expect(response._meta).toEqual({
+      expect(response._meta).toEqual(expect.objectContaining({
         errorCode: null,
         transport: "bridge",
-      });
+      }));
+      expectDurationMs(response._meta.durationMs);
     }
   });
 
@@ -167,6 +176,7 @@ describe("F-12 bridge fallback", () => {
           _meta: {
             errorCode: null,
             transport: "bridge",
+            durationMs: 0,
           },
           action: { type: "click" },
           result: null,
@@ -244,6 +254,7 @@ describe("F-12 bridge fallback", () => {
       _meta: {
         errorCode: "TOOL_NOT_FOUND",
         transport: "direct",
+        durationMs: 0,
       },
     };
 
@@ -287,8 +298,12 @@ describe("F-12 bridge fallback", () => {
       _meta: {
         errorCode: "TOOL_NOT_FOUND",
         transport: "bridge",
+        durationMs: expect.any(Number),
       },
     });
+    if (callResponse.isError) {
+      expectDurationMs(callResponse._meta.durationMs);
+    }
   });
 
   it("falls back to bridge when direct guard throws", async () => {
@@ -310,6 +325,7 @@ describe("F-12 bridge fallback", () => {
       _meta: {
         errorCode: null,
         transport: "direct",
+        durationMs: 0,
       },
       action: { type: "submit" },
       result: { source: "bridge" },
@@ -354,6 +370,7 @@ describe("F-12 bridge fallback", () => {
     expect(callResponse.isError).toBe(false);
     if (!callResponse.isError) {
       expect(callResponse._meta.transport).toBe("bridge");
+      expectDurationMs(callResponse._meta.durationMs);
       expect(callResponse.result).toEqual({ source: "bridge" });
     }
   });
@@ -382,6 +399,7 @@ describe("F-12 bridge fallback", () => {
             _meta: {
               errorCode: null,
               transport: "bridge",
+              durationMs: 0,
             },
           }) as unknown as ToolsCallResponse,
       },
@@ -404,8 +422,90 @@ describe("F-12 bridge fallback", () => {
     expect(response._meta).toEqual({
       errorCode: "ACTION_EXECUTION_FAILED",
       transport: "bridge",
+      durationMs: expect.any(Number),
     });
+    expectDurationMs(response._meta.durationMs);
     expect(String(response.error.details.reason)).toContain("Bridge tools/call error response must include an error object.");
+  });
+
+  it("returns ACTION_EXECUTION_FAILED with bridge metadata when bridge toolsCall throws", async () => {
+    const engine = createCoreEngine({
+      sessionId: "session-f12",
+      screenId: "home",
+      directTransportGuard: () => false,
+      bridgeTransport: {
+        toolsList: () => ({
+          sessionId: "session-f12",
+          screenId: "bridge-screen",
+          scopeVersion: 31,
+          tools: [],
+        }),
+        toolsCall: async () => {
+          throw new Error("bridge timeout");
+        },
+      },
+    });
+
+    const response = await engine.toolsCall({
+      sessionId: "session-f12",
+      callId: "call-f12-bridge-throw",
+      name: "counter.increment",
+      arguments: {},
+      scopeVersion: 31,
+    });
+
+    expect(response.isError).toBe(true);
+    if (!response.isError) {
+      throw new Error("Expected error response.");
+    }
+
+    expect(response.error.code).toBe("ACTION_EXECUTION_FAILED");
+    expect(response._meta).toEqual({
+      errorCode: "ACTION_EXECUTION_FAILED",
+      transport: "bridge",
+      durationMs: expect.any(Number),
+    });
+    expectDurationMs(response._meta.durationMs);
+    expect(String(response.error.details.reason)).toContain("Bridge transport execution failed: bridge timeout");
+  });
+
+  it("keeps INVALID_ARGUMENT + durationMs on malformed bridge-routed requests", async () => {
+    const engine = createCoreEngine({
+      sessionId: "session-f12",
+      screenId: "home",
+      directTransportGuard: () => false,
+      bridgeTransport: {
+        toolsList: () => ({
+          sessionId: "session-f12",
+          screenId: "bridge-screen",
+          scopeVersion: 37,
+          tools: [],
+        }),
+        toolsCall: async () => {
+          throw new Error("bridge should not be called for malformed request");
+        },
+      },
+    });
+
+    const response = await engine.toolsCall({
+      sessionId: "session-f12",
+      callId: "call-f12-bridge-malformed-request",
+      name: "counter.increment",
+      arguments: {},
+    } as unknown as ToolsCallRequest);
+
+    expect(response.isError).toBe(true);
+    if (!response.isError) {
+      throw new Error("Expected error response.");
+    }
+
+    expect(response.error.code).toBe("INVALID_ARGUMENT");
+    expect(response._meta).toEqual({
+      errorCode: "INVALID_ARGUMENT",
+      transport: "bridge",
+      durationMs: expect.any(Number),
+    });
+    expectDurationMs(response._meta.durationMs);
   });
 
   it("validates bridge transport shape at engine construction time", () => {

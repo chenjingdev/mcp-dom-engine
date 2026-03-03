@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createCoreEngine, createScopedToolRegistry } from "../src/index";
-import type { ToolsCallErrorCode, ToolsCallRequest, ToolsCallResponse } from "../src/core/types";
+import type { ScopedToolRegistry, ToolsCallErrorCode, ToolsCallRequest, ToolsCallResponse } from "../src/core/types";
 
 describe("F-06 tools/call dispatcher", () => {
   function currentScopeVersion(engine: ReturnType<typeof createCoreEngine>): number {
     return engine.toolsList().scopeVersion;
+  }
+
+  function expectDurationMs(durationMs: number): void {
+    expect(Number.isInteger(durationMs)).toBe(true);
+    expect(durationMs).toBeGreaterThanOrEqual(0);
   }
 
   function expectStandardErrorResponse(
@@ -28,6 +33,7 @@ describe("F-06 tools/call dispatcher", () => {
     expect(response.error.code).toBe(expected.code);
     expect(response._meta.errorCode).toBe(expected.code);
     expect(response._meta.transport).toBe("direct");
+    expectDurationMs(response._meta.durationMs);
     expect(response.content).toHaveLength(1);
     expect(response.content[0]).toEqual({
       type: "text",
@@ -86,6 +92,7 @@ describe("F-06 tools/call dispatcher", () => {
       _meta: {
         errorCode: null,
         transport: "direct",
+        durationMs: expect.any(Number),
       },
       action: { type: "submit" },
       result: {
@@ -93,6 +100,7 @@ describe("F-06 tools/call dispatcher", () => {
         receivedArguments: { step: 1 },
       },
     });
+    expectDurationMs(response._meta.durationMs);
   });
 
   it("defaults action type to click when the declared action type is omitted", async () => {
@@ -135,6 +143,37 @@ describe("F-06 tools/call dispatcher", () => {
     expect(response.action).toEqual({ type: "click" });
     expect(response._meta.errorCode).toBeNull();
     expect(response._meta.transport).toBe("direct");
+    expectDurationMs(response._meta.durationMs);
+  });
+
+  it("clamps durationMs to zero when the system clock moves backwards", async () => {
+    const nowSpy = vi.spyOn(Date, "now");
+    nowSpy.mockReturnValueOnce(100).mockReturnValueOnce(90);
+
+    try {
+      const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+      engine.replaceActiveTools([
+        {
+          name: "counter.increment",
+          description: "Increment counter",
+          action: {
+            execute: () => "ok",
+          },
+        },
+      ]);
+
+      const response = await engine.toolsCall({
+        sessionId: "session-a",
+        callId: "call-negative-duration",
+        name: "counter.increment",
+        arguments: {},
+        scopeVersion: currentScopeVersion(engine),
+      });
+
+      expect(response._meta.durationMs).toBe(0);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it("forwards request arguments and identifiers to the action execution context", async () => {
@@ -182,6 +221,7 @@ describe("F-06 tools/call dispatcher", () => {
     }
 
     expect(response._meta.transport).toBe("direct");
+    expectDurationMs(response._meta.durationMs);
     expect(response.result).toEqual(argumentsPayload);
   });
 
@@ -223,6 +263,7 @@ describe("F-06 tools/call dispatcher", () => {
     }
 
     expect(response._meta.transport).toBe("direct");
+    expectDurationMs(response._meta.durationMs);
     expect(response.result).toEqual({ value: 1 });
   });
 
@@ -292,6 +333,7 @@ describe("F-06 tools/call dispatcher", () => {
     }
 
     expect(response._meta.transport).toBe("direct");
+    expectDurationMs(response._meta.durationMs);
     expect(response.screenId).toBe("home");
     expect(response.result).toEqual({ executedOnScreen: "home" });
     expect(engine.screenId).toBe("settings");
@@ -326,6 +368,7 @@ describe("F-06 tools/call dispatcher", () => {
     }
 
     expect(response._meta.transport).toBe("direct");
+    expectDurationMs(response._meta.durationMs);
     expect(response.result).toBe("ok");
     expect(execute).toHaveBeenCalledTimes(1);
   });
@@ -829,6 +872,43 @@ describe("F-06 tools/call dispatcher", () => {
             message: "tools/call request must be a plain object.",
           },
         ],
+      },
+    });
+  });
+
+  it("returns ACTION_EXECUTION_FAILED with trace metadata when direct path throws a non-standard error", async () => {
+    const throwingRegistry: ScopedToolRegistry = {
+      registerTools: () => 0,
+      replaceTools: () => 0,
+      clearScreen: () => 0,
+      listTools: () => [],
+      getScopeVersion: () => 0,
+      getTool: () => {
+        throw new Error("registry exploded");
+      },
+    };
+
+    const engine = createCoreEngine({
+      sessionId: "session-a",
+      screenId: "home",
+      registry: throwingRegistry,
+    });
+
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-direct-registry-throw",
+      name: "counter.increment",
+      arguments: {},
+      scopeVersion: 0,
+    });
+
+    expectStandardErrorResponse(response, {
+      code: "ACTION_EXECUTION_FAILED",
+      callId: "call-direct-registry-throw",
+      name: "counter.increment",
+      messageIncludes: "Direct transport execution failed: registry exploded",
+      details: {
+        reason: "Direct transport execution failed: registry exploded",
       },
     });
   });

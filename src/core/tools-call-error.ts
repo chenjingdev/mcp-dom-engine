@@ -117,6 +117,7 @@ abstract class StandardToolCallError extends Error {
       _meta: {
         errorCode: this.code,
         transport,
+        durationMs: 0,
       },
     };
   }

@@ -154,6 +154,7 @@ export interface ToolsCallErrorPayload {
 export interface ToolsCallMeta {
   errorCode: ToolsCallErrorCode | null;
   transport: ToolsCallTransport;
+  durationMs: number;
 }
 
 export interface ToolsCallSuccessResponse {

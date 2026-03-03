@@ -44,6 +44,11 @@ function currentScopeVersion(engine: ReturnType<typeof createCoreEngine>): numbe
   return engine.toolsList().scopeVersion;
 }
 
+function expectDurationMs(durationMs: number): void {
+  expect(Number.isInteger(durationMs)).toBe(true);
+  expect(durationMs).toBeGreaterThanOrEqual(0);
+}
+
 function expectStandardErrorResponse(
   response: ToolsCallResponse,
   expected: {
@@ -63,6 +68,7 @@ function expectStandardErrorResponse(
   expect(response.error.code).toBe(expected.code);
   expect(response._meta.errorCode).toBe(expected.code);
   expect(response._meta.transport).toBe("direct");
+  expectDurationMs(response._meta.durationMs);
   if (expected.reasonIncludes) {
     expect(String(response.error.details.reason)).toContain(expected.reasonIncludes);
   }
@@ -109,6 +115,7 @@ describe("F-10 click equivalence", () => {
     }
 
     expect(response._meta.transport).toBe("direct");
+    expectDurationMs(response._meta.durationMs);
     expect(response.result).toEqual({
       beforeCount: 1,
       afterCount: 2,
@@ -147,6 +154,7 @@ describe("F-10 click equivalence", () => {
     expect(firstResponse.isError).toBe(false);
     if (!firstResponse.isError) {
       expect(firstResponse._meta.transport).toBe("direct");
+      expectDurationMs(firstResponse._meta.durationMs);
       expect(firstResponse.result).toEqual({
         beforeCount: 0,
         afterCount: 1,
@@ -164,6 +172,7 @@ describe("F-10 click equivalence", () => {
     expect(secondResponse.isError).toBe(false);
     if (!secondResponse.isError) {
       expect(secondResponse._meta.transport).toBe("direct");
+      expectDurationMs(secondResponse._meta.durationMs);
       expect(secondResponse.result).toEqual({
         beforeCount: 1,
         afterCount: 2,
@@ -204,6 +213,7 @@ describe("F-10 click equivalence", () => {
     expect(response.isError).toBe(false);
     if (!response.isError) {
       expect(response._meta.transport).toBe("direct");
+      expectDurationMs(response._meta.durationMs);
       expect(response.result).toEqual({
         beforeCount: 0,
         afterCount: 1,

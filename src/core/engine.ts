@@ -301,6 +301,25 @@ function resolveToolsCallMetaErrorCode(response: ToolsCallResponse): ToolsCallRe
   return null;
 }
 
+function resolveDurationMs(startedAtMs: number, endedAtMs: number = Date.now()): number {
+  const elapsedMs = endedAtMs - startedAtMs;
+  if (!Number.isFinite(elapsedMs)) {
+    return 0;
+  }
+
+  return Math.max(0, Math.trunc(elapsedMs));
+}
+
+function withToolsCallResponseDuration(response: ToolsCallResponse, durationMs: number): ToolsCallResponse {
+  return {
+    ...response,
+    _meta: {
+      ...response._meta,
+      durationMs,
+    },
+  };
+}
+
 function withToolsCallResponseTransport(
   response: ToolsCallResponse,
   transport: ToolsCallTransport,
@@ -310,6 +329,7 @@ function withToolsCallResponseTransport(
     _meta: {
       errorCode: resolveToolsCallMetaErrorCode(response),
       transport,
+      durationMs: 0,
     },
   };
 }
@@ -381,15 +401,19 @@ class InMemoryCoreEngine implements CoreEngine {
   }
 
   async toolsCall(request: ToolsCallRequest): Promise<ToolsCallResponse> {
+    const startedAtMs = Date.now();
     const scope = this.currentScope();
     const scopeVersion = this.registry.getScopeVersion(scope);
     const transport = this.resolveTransport("tools/call", scope, scopeVersion, request);
 
+    const withDuration = (response: ToolsCallResponse): ToolsCallResponse =>
+      withToolsCallResponseDuration(response, resolveDurationMs(startedAtMs));
+
     if (transport === "bridge" && this.bridgeTransport) {
-      return this.toolsCallWithBridge(scope, scopeVersion, request);
+      return withDuration(await this.toolsCallWithBridge(scope, scopeVersion, request));
     }
 
-    return this.toolsCallWithDirect(scope, scopeVersion, request);
+    return withDuration(await this.toolsCallWithDirect(scope, scopeVersion, request));
   }
 
   private buildDirectToolsListResponse(scope: ToolScope, scopeVersion: number): ToolsListResponse {
@@ -485,9 +509,9 @@ class InMemoryCoreEngine implements CoreEngine {
     request: ToolsCallRequest,
   ): Promise<ToolsCallResponse> {
     const transport: ToolsCallTransport = DIRECT_TOOLS_CALL_TRANSPORT;
+    let normalizedRequest: ToolsCallRequest | null = null;
 
     try {
-      let normalizedRequest: ToolsCallRequest;
       try {
         normalizedRequest = normalizeToolsCallRequest(request);
       } catch (error) {
@@ -592,6 +616,7 @@ class InMemoryCoreEngine implements CoreEngine {
           _meta: {
             errorCode: null,
             transport,
+            durationMs: 0,
           },
           action: { type: actionType },
           result,
@@ -608,7 +633,15 @@ class InMemoryCoreEngine implements CoreEngine {
         return error.toResponse(scope, transport);
       }
 
-      throw error;
+      const directExecutionReason = `Direct transport execution failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`;
+
+      return new ActionExecutionFailedToolCallError({
+        callId: normalizedRequest?.callId ?? FALLBACK_TOOLS_CALL_ERROR_CALL_ID,
+        toolName: normalizedRequest?.name ?? FALLBACK_TOOLS_CALL_ERROR_TOOL_NAME,
+        reason: directExecutionReason,
+      }).toResponse(scope, transport);
     }
   }
 
