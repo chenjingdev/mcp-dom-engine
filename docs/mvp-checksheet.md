@@ -6,7 +6,7 @@ PRD: [docs/product-requirements.md](./product-requirements.md)
 수용 기준은 아래 기능 구현 Task의 완료 조건으로 함께 관리한다.
 
 ## Task
-- [ ] F-01 패키지 구조 구현: 단일 npm 패키지 기준으로 Core(React 비종속)와 선택적 React 어댑터 진입점을 분리한다.
+- [x] F-01 패키지 구조 구현: 단일 npm 패키지 기준으로 Core(React 비종속)와 선택적 React 어댑터 진입점을 분리한다. (증적: [docs/evidence/f-01.md](./evidence/f-01.md))
 - [ ] F-02 선언형 메타 계약 구현: `data-mcp-name`, `data-mcp-description` 필수 검증과 확장 필드(`data-mcp-*`) 매핑 규칙을 코드로 고정한다.
 - [ ] F-03 빌드 추출 파이프라인 구현: 빌드 시 `data-mcp-*`를 도구 메타로 추출하고 런타임 DOM 자동 스캔/자동등록 경로는 제거한다.
 - [ ] F-04 산출물 메타 제거 구현: production 빌드 결과에서 `data-mcp-*` 문자열이 0건이 되도록 strip 단계를 구현한다.
