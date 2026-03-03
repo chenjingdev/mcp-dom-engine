@@ -10,6 +10,8 @@ export {
   extractMcpToolManifestFromMarkup,
   serializeMcpToolManifest,
 } from "./build/extractor";
+export { collectHtmlFilesRecursively } from "./build/files";
+export { countMcpMetaAttributeTokens, stripMcpMetaAttributesFromMarkup } from "./build/stripper";
 
 export type {
   ExtractMcpToolManifestOptions,

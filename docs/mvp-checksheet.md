@@ -9,7 +9,7 @@ PRD: [docs/product-requirements.md](./product-requirements.md)
 - [x] F-01 패키지 구조 구현: 단일 npm 패키지 기준으로 Core(React 비종속)와 선택적 React 어댑터 진입점을 분리한다. (증적: [docs/evidence/f-01.md](./evidence/f-01.md))
 - [x] F-02 선언형 메타 계약 구현: `data-mcp-name`, `data-mcp-description` 필수 검증과 확장 필드(`data-mcp-*`) 매핑 규칙을 코드로 고정한다. (증적: [docs/evidence/f-02.md](./evidence/f-02.md))
 - [x] F-03 빌드 추출 파이프라인 구현: 빌드 시 `data-mcp-*`를 도구 메타로 추출하고 런타임 DOM 자동 스캔/자동등록 경로는 제거한다. (증적: [docs/evidence/f-03.md](./evidence/f-03.md))
-- [ ] F-04 산출물 메타 제거 구현: production 빌드 결과에서 `data-mcp-*` 문자열이 0건이 되도록 strip 단계를 구현한다.
+- [x] F-04 산출물 메타 제거 구현: production 빌드 결과에서 `data-mcp-*` 문자열이 0건이 되도록 strip 단계를 구현한다. (증적: [docs/evidence/f-04.md](./evidence/f-04.md))
 - [ ] F-05 `tools/list` 구현: 세션/화면 기준 활성 도구만 노출되도록 레지스트리와 조회 API를 구현한다.
 - [ ] F-06 `tools/call` 디스패처 구현: `name`, `arguments`, `sessionId`, `callId`를 받아 선언된 액션(기본 `click`)을 실행한다.
 - [ ] F-07 인자 스키마 검증 구현: 실행 전에 `inputSchema` 검증을 통과한 호출만 실행하고 실패 시 `INVALID_ARGUMENT`를 반환한다.

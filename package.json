@@ -40,6 +40,9 @@
   "scripts": {
     "build": "tsup src/index.ts src/build.ts src/react.ts --format esm,cjs --dts --clean",
     "build:manifest": "pnpm run build && node scripts/extract-mcp-meta.mjs --input ./index.html --output ./dist/mcp-tools.manifest.json --generated-at 1970-01-01T00:00:00.000Z",
+    "build:strip": "node scripts/strip-mcp-meta.mjs --input ./index.html --output ./dist/index.html",
+    "verify:dist:no-mcp-meta": "node scripts/verify-no-mcp-meta.mjs --dir ./dist",
+    "build:production": "pnpm run build:manifest && pnpm run build:strip && pnpm run verify:dist:no-mcp-meta",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "prepack": "pnpm run build"
@@ -56,6 +59,7 @@
     "parse5": "^7.3.0"
   },
   "devDependencies": {
+    "@types/node": "^22.15.30",
     "@types/react": "^19.2.0",
     "tsup": "^8.5.0",
     "typescript": "^5.9.2",
