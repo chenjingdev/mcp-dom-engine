@@ -1,5 +1,10 @@
 import type { InputSchemaValidationIssue } from "./input-schema-validator";
-import type { ToolScope, ToolsCallErrorCode, ToolsCallErrorResponse } from "./types";
+import type {
+  ToolScope,
+  ToolsCallErrorCode,
+  ToolsCallErrorResponse,
+  ToolsCallTransport,
+} from "./types";
 
 export interface InvalidToolCallArgumentErrorOptions {
   callId: string;
@@ -96,7 +101,7 @@ abstract class StandardToolCallError extends Error {
     this.details = { ...options.details };
   }
 
-  toResponse(scope: ToolScope): ToolsCallErrorResponse {
+  toResponse(scope: ToolScope, transport: ToolsCallTransport): ToolsCallErrorResponse {
     return {
       sessionId: scope.sessionId,
       screenId: scope.screenId,
@@ -111,6 +116,7 @@ abstract class StandardToolCallError extends Error {
       },
       _meta: {
         errorCode: this.code,
+        transport,
       },
     };
   }

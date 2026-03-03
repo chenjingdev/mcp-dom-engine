@@ -18,12 +18,14 @@ import type {
   CoreToolsCallPolicyDecision,
   ScopedToolRegistry,
   ToolScope,
+  ToolsCallTransport,
   ToolsCallRequest,
   ToolsCallResponse,
   ToolsListResponse,
 } from "./types";
 
 const DEFAULT_ACTION_TYPE = "click";
+const DEFAULT_TOOLS_CALL_TRANSPORT: ToolsCallTransport = "direct";
 const FALLBACK_TOOLS_CALL_ERROR_CALL_ID = "invalid-call-id";
 const FALLBACK_TOOLS_CALL_ERROR_TOOL_NAME = "invalid-tool-name";
 
@@ -232,6 +234,10 @@ function normalizeToolsCallRequest(request: ToolsCallRequest): ToolsCallRequest 
   };
 }
 
+function resolveToolsCallTransport(): ToolsCallTransport {
+  return DEFAULT_TOOLS_CALL_TRANSPORT;
+}
+
 class InMemoryCoreEngine implements CoreEngine {
   public readonly sessionId: string;
   public screenId: string;
@@ -291,6 +297,7 @@ class InMemoryCoreEngine implements CoreEngine {
   async toolsCall(request: ToolsCallRequest): Promise<ToolsCallResponse> {
     const scope = this.currentScope();
     const scopeVersion = this.registry.getScopeVersion(scope);
+    const transport = resolveToolsCallTransport();
 
     try {
       let normalizedRequest: ToolsCallRequest;
@@ -397,6 +404,7 @@ class InMemoryCoreEngine implements CoreEngine {
           error: null,
           _meta: {
             errorCode: null,
+            transport,
           },
           action: { type: actionType },
           result,
@@ -410,7 +418,7 @@ class InMemoryCoreEngine implements CoreEngine {
       }
     } catch (error) {
       if (isStandardToolCallError(error)) {
-        return error.toResponse(scope);
+        return error.toResponse(scope, transport);
       }
 
       throw error;

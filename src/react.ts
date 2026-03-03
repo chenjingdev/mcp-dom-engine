@@ -28,6 +28,7 @@ import type {
   ToolScope,
   ToolsCallRequest,
   ToolsCallResponse,
+  ToolsCallTransport,
   ToolsListItem,
   ToolsListResponse,
 } from "./core/types";
@@ -67,6 +68,7 @@ export type {
   ToolScope,
   ToolsCallRequest,
   ToolsCallResponse,
+  ToolsCallTransport,
   ToolsListItem,
   ToolsListResponse,
 };

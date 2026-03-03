@@ -62,6 +62,7 @@ function expectStandardErrorResponse(
   expect(response.name).toBe(expected.name);
   expect(response.error.code).toBe(expected.code);
   expect(response._meta.errorCode).toBe(expected.code);
+  expect(response._meta.transport).toBe("direct");
   if (expected.reasonIncludes) {
     expect(String(response.error.details.reason)).toContain(expected.reasonIncludes);
   }
@@ -107,6 +108,7 @@ describe("F-10 click equivalence", () => {
       throw new Error("Expected success response.");
     }
 
+    expect(response._meta.transport).toBe("direct");
     expect(response.result).toEqual({
       beforeCount: 1,
       afterCount: 2,
@@ -144,6 +146,7 @@ describe("F-10 click equivalence", () => {
     });
     expect(firstResponse.isError).toBe(false);
     if (!firstResponse.isError) {
+      expect(firstResponse._meta.transport).toBe("direct");
       expect(firstResponse.result).toEqual({
         beforeCount: 0,
         afterCount: 1,
@@ -160,6 +163,7 @@ describe("F-10 click equivalence", () => {
     });
     expect(secondResponse.isError).toBe(false);
     if (!secondResponse.isError) {
+      expect(secondResponse._meta.transport).toBe("direct");
       expect(secondResponse.result).toEqual({
         beforeCount: 1,
         afterCount: 2,
@@ -199,6 +203,7 @@ describe("F-10 click equivalence", () => {
 
     expect(response.isError).toBe(false);
     if (!response.isError) {
+      expect(response._meta.transport).toBe("direct");
       expect(response.result).toEqual({
         beforeCount: 0,
         afterCount: 1,

@@ -27,6 +27,7 @@ describe("F-06 tools/call dispatcher", () => {
     expect(response.name).toBe(expected.name);
     expect(response.error.code).toBe(expected.code);
     expect(response._meta.errorCode).toBe(expected.code);
+    expect(response._meta.transport).toBe("direct");
     expect(response.content).toHaveLength(1);
     expect(response.content[0]).toEqual({
       type: "text",
@@ -84,6 +85,7 @@ describe("F-06 tools/call dispatcher", () => {
       error: null,
       _meta: {
         errorCode: null,
+        transport: "direct",
       },
       action: { type: "submit" },
       result: {
@@ -132,6 +134,7 @@ describe("F-06 tools/call dispatcher", () => {
 
     expect(response.action).toEqual({ type: "click" });
     expect(response._meta.errorCode).toBeNull();
+    expect(response._meta.transport).toBe("direct");
   });
 
   it("forwards request arguments and identifiers to the action execution context", async () => {
@@ -178,6 +181,7 @@ describe("F-06 tools/call dispatcher", () => {
       throw new Error("Expected success response.");
     }
 
+    expect(response._meta.transport).toBe("direct");
     expect(response.result).toEqual(argumentsPayload);
   });
 
@@ -218,6 +222,7 @@ describe("F-06 tools/call dispatcher", () => {
       throw new Error("Expected success response.");
     }
 
+    expect(response._meta.transport).toBe("direct");
     expect(response.result).toEqual({ value: 1 });
   });
 
@@ -286,6 +291,7 @@ describe("F-06 tools/call dispatcher", () => {
       throw new Error("Expected success response.");
     }
 
+    expect(response._meta.transport).toBe("direct");
     expect(response.screenId).toBe("home");
     expect(response.result).toEqual({ executedOnScreen: "home" });
     expect(engine.screenId).toBe("settings");
@@ -319,6 +325,7 @@ describe("F-06 tools/call dispatcher", () => {
       throw new Error("Expected success response.");
     }
 
+    expect(response._meta.transport).toBe("direct");
     expect(response.result).toBe("ok");
     expect(execute).toHaveBeenCalledTimes(1);
   });
@@ -803,6 +810,27 @@ describe("F-06 tools/call dispatcher", () => {
       },
     });
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_ARGUMENT with fallback identifiers for non-object requests", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+
+    const response = await engine.toolsCall(null as unknown as ToolsCallRequest);
+
+    expectStandardErrorResponse(response, {
+      code: "INVALID_ARGUMENT",
+      callId: "invalid-call-id",
+      name: "invalid-tool-name",
+      messageIncludes: "tools/call request must be a plain object.",
+      details: {
+        issues: [
+          {
+            path: "$.request",
+            message: "tools/call request must be a plain object.",
+          },
+        ],
+      },
+    });
   });
 
   it("returns INVALID_ARGUMENT and does not execute when required field is missing", async () => {

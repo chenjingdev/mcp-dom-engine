@@ -106,6 +106,8 @@ export type ToolsCallErrorCode =
   | "ACTION_EXECUTION_FAILED"
   | "POLICY_DENIED";
 
+export type ToolsCallTransport = "direct" | "bridge";
+
 export interface ToolsCallMessageContent {
   type: "text";
   text: string;
@@ -119,6 +121,7 @@ export interface ToolsCallErrorPayload {
 
 export interface ToolsCallMeta {
   errorCode: ToolsCallErrorCode | null;
+  transport: ToolsCallTransport;
 }
 
 export interface ToolsCallSuccessResponse {
