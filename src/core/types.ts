@@ -34,6 +34,23 @@ export interface CoreToolActionDefinition {
   execute: (context: CoreToolActionExecutionContext) => MaybePromise<unknown>;
 }
 
+export interface DomClickActionTarget {
+  click: () => void;
+}
+
+export interface DomClickEquivalenceActionFactoryOptions {
+  resolveTarget: () => DomClickActionTarget | null | undefined;
+  readCount: () => MaybePromise<number>;
+  waitForCountUpdate?: () => MaybePromise<void>;
+  targetLabel?: string;
+}
+
+export interface DomClickEquivalenceActionResult {
+  beforeCount: number;
+  afterCount: number;
+  increment: number;
+}
+
 export interface CoreToolsCallPolicyContext {
   sessionId: string;
   screenId: string;

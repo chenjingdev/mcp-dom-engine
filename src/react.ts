@@ -1,12 +1,16 @@
 import { useMemo } from "react";
 
 import { createCoreEngine } from "./core/engine";
+import { createDomClickEquivalenceAction } from "./core/click-equivalence-action";
 import { createScopedToolRegistry } from "./core/tool-registry";
 import { parseMcpMetaContract, validateMcpMetaContract } from "./core/meta-contract";
 import type {
   CoreEngine,
   CoreListedTool,
   CoreOptions,
+  DomClickActionTarget,
+  DomClickEquivalenceActionFactoryOptions,
+  DomClickEquivalenceActionResult,
   CoreToolActionDefinition,
   CoreToolActionExecutionContext,
   MaybePromise,
@@ -36,12 +40,16 @@ export function useMcpDomEngine(options: CoreOptions = {}): CoreEngine {
 }
 
 export { createCoreEngine };
+export { createDomClickEquivalenceAction };
 export { createScopedToolRegistry };
 export { parseMcpMetaContract, validateMcpMetaContract };
 export type {
   CoreEngine,
   CoreListedTool,
   CoreOptions,
+  DomClickActionTarget,
+  DomClickEquivalenceActionFactoryOptions,
+  DomClickEquivalenceActionResult,
   CoreToolActionDefinition,
   CoreToolActionExecutionContext,
   MaybePromise,
