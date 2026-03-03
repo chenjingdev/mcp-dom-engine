@@ -1,4 +1,4 @@
-import type { CoreListedTool, ScopedToolRegistry, ToolScope, ToolsListItem } from "./types";
+import type { CoreListedTool, CoreToolActionDefinition, ScopedToolRegistry, ToolScope, ToolsListItem } from "./types";
 
 const DEFAULT_SESSION_ID = "default";
 const DEFAULT_SCREEN_ID = "default";
@@ -28,6 +28,75 @@ function cloneInputSchema<T>(inputSchema: T): T {
   return JSON.parse(JSON.stringify(inputSchema)) as T;
 }
 
+function normalizeToolName(name: string): string {
+  if (typeof name !== "string") {
+    throw new Error("Tool name must be a string.");
+  }
+
+  const normalizedName = name.trim();
+  if (!normalizedName) {
+    throw new Error("Tool name must be a non-empty string.");
+  }
+
+  return normalizedName;
+}
+
+function normalizeActionType(type: string | undefined): string | undefined {
+  if (type === undefined) {
+    return undefined;
+  }
+
+  if (typeof type !== "string") {
+    throw new Error("Tool action type must be a string when provided.");
+  }
+
+  const normalizedType = type.trim();
+  if (!normalizedType) {
+    throw new Error("Tool action type must be a non-empty string when provided.");
+  }
+
+  return normalizedType;
+}
+
+function normalizeAction(action: CoreToolActionDefinition | undefined, toolName: string): CoreToolActionDefinition | undefined {
+  if (action === undefined) {
+    return undefined;
+  }
+
+  if (!action || typeof action !== "object") {
+    throw new Error(`Tool "${toolName}" action must be an object.`);
+  }
+
+  if (typeof action.execute !== "function") {
+    throw new Error(`Tool "${toolName}" action.execute must be a function.`);
+  }
+
+  return {
+    type: normalizeActionType(action.type),
+    execute: action.execute,
+  };
+}
+
+function cloneAction(action: CoreToolActionDefinition | undefined): CoreToolActionDefinition | undefined {
+  if (!action) {
+    return undefined;
+  }
+
+  return {
+    type: action.type,
+    execute: action.execute,
+  };
+}
+
+function cloneTool(tool: CoreListedTool): CoreListedTool {
+  return {
+    name: tool.name,
+    description: tool.description,
+    inputSchema: cloneInputSchema(tool.inputSchema),
+    action: cloneAction(tool.action),
+  };
+}
+
 function normalizeTool(tool: CoreListedTool): CoreListedTool {
   if (!tool || typeof tool !== "object") {
     throw new Error("Tool must be an object.");
@@ -47,6 +116,7 @@ function normalizeTool(tool: CoreListedTool): CoreListedTool {
     name,
     description,
     inputSchema: cloneInputSchema(tool.inputSchema),
+    action: normalizeAction(tool.action, name),
   };
 }
 
@@ -99,6 +169,16 @@ class InMemoryScopedToolRegistry implements ScopedToolRegistry {
       description: tool.description,
       inputSchema: cloneInputSchema(tool.inputSchema ?? null),
     }));
+  }
+
+  getTool(scope: ToolScope, name: string): CoreListedTool | null {
+    const normalizedScope = this.normalizeScope(scope);
+    const normalizedName = normalizeToolName(name);
+    const sessionTools = this.toolsBySession.get(normalizedScope.sessionId);
+    const screenTools = sessionTools?.get(normalizedScope.screenId);
+    const tool = screenTools?.get(normalizedName);
+
+    return tool ? cloneTool(tool) : null;
   }
 
   private normalizeScope(scope: ToolScope): ToolScope {

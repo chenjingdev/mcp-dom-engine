@@ -5,6 +5,9 @@ export type {
   CoreEngine,
   CoreListedTool,
   CoreOptions,
+  CoreToolActionDefinition,
+  CoreToolActionExecutionContext,
+  MaybePromise,
   ScopedToolRegistry,
   McpMetaAttributes,
   McpMetaContractError,
@@ -17,6 +20,8 @@ export type {
   ParseMcpMetaContractOptions,
   ParseMcpMetaContractResult,
   ToolScope,
+  ToolsCallRequest,
+  ToolsCallResponse,
   ToolsListItem,
   ToolsListResponse,
 } from "./core/types";
