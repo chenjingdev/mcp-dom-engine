@@ -13,7 +13,7 @@ PRD: [docs/product-requirements.md](./product-requirements.md)
 - [x] F-05 `tools/list` 구현: 세션/화면 기준 활성 도구만 노출되도록 레지스트리와 조회 API를 구현한다. (증적: [docs/evidence/f-05.md](./evidence/f-05.md))
 - [x] F-06 `tools/call` 디스패처 구현: `name`, `arguments`, `sessionId`, `callId`를 받아 선언된 액션(기본 `click`)을 실행한다. (증적: [docs/evidence/f-06.md](./evidence/f-06.md))
 - [x] F-07 인자 스키마 검증 구현: 실행 전에 `inputSchema` 검증을 통과한 호출만 실행하고 실패 시 `INVALID_ARGUMENT`를 반환한다. (증적: [docs/evidence/f-07.md](./evidence/f-07.md))
-- [ ] F-08 라이프사이클 동기화 구현: mount/unmount/route 전환 시 도구 등록 상태를 동기화하고 stale 호출은 `STALE_TOOL`로 거부한다.
+- [x] F-08 라이프사이클 동기화 구현: mount/unmount/route 전환 시 도구 등록 상태를 동기화하고 stale 호출은 `STALE_TOOL`로 거부한다. (증적: [docs/evidence/f-08.md](./evidence/f-08.md))
 - [ ] F-09 표준 오류 모델 구현: `TOOL_NOT_FOUND`, `TARGET_NOT_ACTIONABLE`, `SESSION_MISMATCH`, `ACTION_EXECUTION_FAILED`, `POLICY_DENIED`를 일관 응답 형식으로 반환한다.
 - [ ] F-10 클릭 동등성 구현: 버튼 도구 호출이 실제 DOM click 핸들러를 동일 경로로 타고 카운트를 호출당 정확히 `+1` 증가시키도록 보장한다.
 - [ ] F-11 direct 연결 구현: direct 전송 경로를 기본값으로 제공하고 `_meta.transport=direct` 추적값을 노출한다.

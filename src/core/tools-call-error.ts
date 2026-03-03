@@ -6,6 +6,13 @@ export interface InvalidToolCallArgumentErrorOptions {
   issues: InputSchemaValidationIssue[];
 }
 
+export interface StaleToolCallErrorOptions {
+  callId: string;
+  toolName: string;
+  requestedScopeVersion: number;
+  currentScopeVersion: number;
+}
+
 function summarizeIssues(issues: InputSchemaValidationIssue[]): string {
   if (issues.length === 0) {
     return "No validation details available.";
@@ -31,5 +38,25 @@ export class InvalidToolCallArgumentError extends Error {
     this.callId = options.callId;
     this.toolName = options.toolName;
     this.issues = options.issues.map((issue) => ({ ...issue }));
+  }
+}
+
+export class StaleToolCallError extends Error {
+  readonly code = "STALE_TOOL" as const;
+  readonly callId: string;
+  readonly toolName: string;
+  readonly requestedScopeVersion: number;
+  readonly currentScopeVersion: number;
+
+  constructor(options: StaleToolCallErrorOptions) {
+    super(
+      `tools/call STALE_TOOL for callId "${options.callId}" and tool "${options.toolName}": requested scopeVersion ${options.requestedScopeVersion} but current scopeVersion is ${options.currentScopeVersion}.`,
+    );
+
+    this.name = "StaleToolCallError";
+    this.callId = options.callId;
+    this.toolName = options.toolName;
+    this.requestedScopeVersion = options.requestedScopeVersion;
+    this.currentScopeVersion = options.currentScopeVersion;
   }
 }

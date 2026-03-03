@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createCoreEngine } from "../src/index";
+import { createCoreEngine, createScopedToolRegistry } from "../src/index";
 
 describe("F-06 tools/call dispatcher", () => {
+  function currentScopeVersion(engine: ReturnType<typeof createCoreEngine>): number {
+    return engine.toolsList().scopeVersion;
+  }
+
   it("executes the declared action for a tool call", async () => {
     const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
     const execute = vi.fn((context: { arguments: unknown }) => ({
@@ -26,6 +30,7 @@ describe("F-06 tools/call dispatcher", () => {
       callId: "call-1",
       name: "counter.increment",
       arguments: { step: 1 },
+      scopeVersion: currentScopeVersion(engine),
     });
 
     expect(execute).toHaveBeenCalledTimes(1);
@@ -69,6 +74,7 @@ describe("F-06 tools/call dispatcher", () => {
       callId: "call-2",
       name: "counter.click",
       arguments: null,
+      scopeVersion: currentScopeVersion(engine),
     });
 
     expect(execute).toHaveBeenCalledTimes(1);
@@ -109,6 +115,7 @@ describe("F-06 tools/call dispatcher", () => {
       callId: "call-3",
       name: "counter.set",
       arguments: argumentsPayload,
+      scopeVersion: currentScopeVersion(engine),
     });
 
     expect(execute).toHaveBeenCalledTimes(1);
@@ -151,6 +158,7 @@ describe("F-06 tools/call dispatcher", () => {
       arguments: {
         value: 1,
       },
+      scopeVersion: currentScopeVersion(engine),
     });
 
     expect(execute).toHaveBeenCalledTimes(1);
@@ -177,6 +185,7 @@ describe("F-06 tools/call dispatcher", () => {
         callId: "call-4",
         name: "counter.increment",
         arguments: {},
+        scopeVersion: currentScopeVersion(engine),
       }),
     ).rejects.toThrow('tools/call sessionId mismatch: expected "session-a" but received "session-b".');
 
@@ -206,11 +215,172 @@ describe("F-06 tools/call dispatcher", () => {
       callId: "call-5",
       name: "counter.increment",
       arguments: { step: 1 },
+      scopeVersion: currentScopeVersion(engine),
     });
 
     expect(response.screenId).toBe("home");
     expect(response.result).toEqual({ executedOnScreen: "home" });
     expect(engine.screenId).toBe("settings");
+  });
+
+  it("executes action when request scopeVersion matches current tools/list state", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment counter",
+        action: {
+          execute,
+        },
+      },
+    ]);
+
+    const { scopeVersion } = engine.toolsList();
+    const response = await engine.toolsCall({
+      sessionId: "session-a",
+      callId: "call-5-scope-current",
+      name: "counter.increment",
+      arguments: { step: 1 },
+      scopeVersion,
+    });
+
+    expect(response.result).toBe("ok");
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects stale scopeVersion after route transition with STALE_TOOL", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const homeExecute = vi.fn(() => "home");
+    const settingsExecute = vi.fn(() => "settings");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment counter on home",
+        action: {
+          execute: homeExecute,
+        },
+      },
+    ]);
+
+    const staleScopeVersion = engine.toolsList().scopeVersion;
+    engine.setActiveScreen("settings");
+    engine.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment counter on settings",
+        action: {
+          execute: settingsExecute,
+        },
+      },
+    ]);
+
+    await expect(
+      engine.toolsCall({
+        sessionId: "session-a",
+        callId: "call-5-stale-route",
+        name: "counter.increment",
+        arguments: { step: 1 },
+        scopeVersion: staleScopeVersion,
+      }),
+    ).rejects.toMatchObject({
+      name: "StaleToolCallError",
+      code: "STALE_TOOL",
+      callId: "call-5-stale-route",
+      toolName: "counter.increment",
+      requestedScopeVersion: staleScopeVersion,
+      currentScopeVersion: engine.toolsList().scopeVersion,
+    });
+
+    expect(homeExecute).not.toHaveBeenCalled();
+    expect(settingsExecute).not.toHaveBeenCalled();
+  });
+
+  it("rejects stale scopeVersion after clear lifecycle with STALE_TOOL", async () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const execute = vi.fn(() => "ok");
+
+    engine.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment counter",
+        action: {
+          execute,
+        },
+      },
+    ]);
+    const staleScopeVersion = engine.toolsList().scopeVersion;
+    engine.clearActiveTools();
+
+    await expect(
+      engine.toolsCall({
+        sessionId: "session-a",
+        callId: "call-5-stale-clear",
+        name: "counter.increment",
+        arguments: { step: 1 },
+        scopeVersion: staleScopeVersion,
+      }),
+    ).rejects.toMatchObject({
+      name: "StaleToolCallError",
+      code: "STALE_TOOL",
+      callId: "call-5-stale-clear",
+      toolName: "counter.increment",
+      requestedScopeVersion: staleScopeVersion,
+      currentScopeVersion: engine.toolsList().scopeVersion,
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("rejects stale calls across shared registry engines on the same scope", async () => {
+    const registry = createScopedToolRegistry();
+    const engineA = createCoreEngine({ sessionId: "session-a", screenId: "home", registry });
+    const engineB = createCoreEngine({ sessionId: "session-a", screenId: "home", registry });
+    const executeA = vi.fn(() => "A");
+    const executeB = vi.fn(() => "B");
+
+    engineA.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment on A",
+        action: {
+          execute: executeA,
+        },
+      },
+    ]);
+
+    const staleScopeVersion = engineA.toolsList().scopeVersion;
+    engineB.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment on B",
+        action: {
+          execute: executeB,
+        },
+      },
+    ]);
+
+    await expect(
+      engineA.toolsCall({
+        sessionId: "session-a",
+        callId: "call-shared-stale",
+        name: "counter.increment",
+        arguments: { step: 1 },
+        scopeVersion: staleScopeVersion,
+      }),
+    ).rejects.toMatchObject({
+      name: "StaleToolCallError",
+      code: "STALE_TOOL",
+      callId: "call-shared-stale",
+      toolName: "counter.increment",
+      requestedScopeVersion: staleScopeVersion,
+      currentScopeVersion: engineA.toolsList().scopeVersion,
+    });
+
+    expect(executeA).not.toHaveBeenCalled();
+    expect(executeB).not.toHaveBeenCalled();
   });
 
   it("rejects undefined arguments payloads", async () => {
@@ -233,6 +403,7 @@ describe("F-06 tools/call dispatcher", () => {
         callId: "call-6",
         name: "counter.increment",
         arguments: undefined as unknown,
+        scopeVersion: currentScopeVersion(engine),
       }),
     ).rejects.toThrow("tools/call arguments field must not be undefined.");
 
@@ -266,6 +437,7 @@ describe("F-06 tools/call dispatcher", () => {
         callId: "call-7",
         name: "counter.set",
         arguments: {},
+        scopeVersion: currentScopeVersion(engine),
       }),
     ).rejects.toMatchObject({
       name: "InvalidToolCallArgumentError",
@@ -306,6 +478,7 @@ describe("F-06 tools/call dispatcher", () => {
         arguments: {
           value: "invalid-number",
         },
+        scopeVersion: currentScopeVersion(engine),
       }),
     ).rejects.toMatchObject({
       name: "InvalidToolCallArgumentError",
@@ -338,6 +511,7 @@ describe("F-06 tools/call dispatcher", () => {
         callId: "call-9",
         name: "counter.never",
         arguments: { any: "value" },
+        scopeVersion: currentScopeVersion(engine),
       }),
     ).rejects.toMatchObject({
       name: "InvalidToolCallArgumentError",
@@ -377,6 +551,7 @@ describe("F-06 tools/call dispatcher", () => {
         arguments: {
           value: "invalid-number",
         },
+        scopeVersion: currentScopeVersion(engine),
       }),
     ).rejects.toMatchObject({
       name: "InvalidToolCallArgumentError",

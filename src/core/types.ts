@@ -49,6 +49,7 @@ export interface ToolsListItem {
 export interface ToolsListResponse {
   sessionId: string;
   screenId: string;
+  scopeVersion: number;
   tools: ToolsListItem[];
 }
 
@@ -57,6 +58,7 @@ export interface ToolsCallRequest {
   callId: string;
   name: string;
   arguments: unknown;
+  scopeVersion: number;
 }
 
 export interface ToolsCallResponse {
@@ -74,11 +76,12 @@ export interface ToolScope {
 }
 
 export interface ScopedToolRegistry {
-  registerTools(scope: ToolScope, tools: Iterable<CoreListedTool>): void;
-  replaceTools(scope: ToolScope, tools: Iterable<CoreListedTool>): void;
-  clearScreen(scope: ToolScope): void;
+  registerTools(scope: ToolScope, tools: Iterable<CoreListedTool>): number;
+  replaceTools(scope: ToolScope, tools: Iterable<CoreListedTool>): number;
+  clearScreen(scope: ToolScope): number;
   listTools(scope: ToolScope): ToolsListItem[];
   getTool(scope: ToolScope, name: string): CoreListedTool | null;
+  getScopeVersion(scope: ToolScope): number;
 }
 
 export interface McpToolActionContract {

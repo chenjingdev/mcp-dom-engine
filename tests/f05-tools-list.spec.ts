@@ -27,6 +27,7 @@ describe("F-05 tools/list scoped registry", () => {
     expect(engine.toolsList()).toEqual({
       sessionId: "session-a",
       screenId: "home",
+      scopeVersion: expect.any(Number),
       tools: [
         {
           name: "counter.increment",
@@ -69,6 +70,7 @@ describe("F-05 tools/list scoped registry", () => {
     expect(engine.toolsList()).toEqual({
       sessionId: "session-a",
       screenId: "settings",
+      scopeVersion: expect.any(Number),
       tools: [
         {
           name: "settings.save",
@@ -103,6 +105,7 @@ describe("F-05 tools/list scoped registry", () => {
     expect(sessionAEngine.toolsList()).toEqual({
       sessionId: "session-a",
       screenId: "home",
+      scopeVersion: expect.any(Number),
       tools: [
         {
           name: "a.tool",
@@ -115,6 +118,7 @@ describe("F-05 tools/list scoped registry", () => {
     expect(sessionBEngine.toolsList()).toEqual({
       sessionId: "session-b",
       screenId: "home",
+      scopeVersion: expect.any(Number),
       tools: [
         {
           name: "b.tool",
@@ -140,6 +144,7 @@ describe("F-05 tools/list scoped registry", () => {
     expect(engine.toolsList()).toEqual({
       sessionId: "session-a",
       screenId: "home",
+      scopeVersion: expect.any(Number),
       tools: [],
     });
     expect(engine.listTools()).toEqual([]);
@@ -236,5 +241,117 @@ describe("F-05 tools/list scoped registry", () => {
         value: { type: "number" },
       },
     });
+  });
+
+  it("keeps tools/list state and scopeVersion in sync across lifecycle transitions", () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+
+    expect(engine.toolsList()).toMatchObject({
+      screenId: "home",
+      scopeVersion: 0,
+      tools: [],
+    });
+
+    engine.replaceActiveTools([
+      {
+        name: "home.refresh",
+        description: "Refresh home page",
+      },
+    ]);
+
+    expect(engine.toolsList()).toMatchObject({
+      screenId: "home",
+      scopeVersion: 1,
+      tools: [
+        {
+          name: "home.refresh",
+          description: "Refresh home page",
+          inputSchema: null,
+        },
+      ],
+    });
+
+    engine.setActiveScreen("settings");
+    expect(engine.toolsList()).toMatchObject({
+      screenId: "settings",
+      scopeVersion: 2,
+      tools: [],
+    });
+
+    engine.replaceActiveTools([
+      {
+        name: "settings.save",
+        description: "Save settings",
+      },
+    ]);
+    expect(engine.toolsList()).toMatchObject({
+      screenId: "settings",
+      scopeVersion: 3,
+      tools: [
+        {
+          name: "settings.save",
+          description: "Save settings",
+          inputSchema: null,
+        },
+      ],
+    });
+
+    engine.clearActiveTools();
+    expect(engine.toolsList()).toMatchObject({
+      screenId: "settings",
+      scopeVersion: 4,
+      tools: [],
+    });
+  });
+
+  it("syncs scopeVersion across shared registry engines for the same scope", () => {
+    const registry = createScopedToolRegistry();
+    const engineA = createCoreEngine({ sessionId: "session-a", screenId: "home", registry });
+    const engineB = createCoreEngine({ sessionId: "session-a", screenId: "home", registry });
+
+    expect(engineA.toolsList().scopeVersion).toBe(0);
+    expect(engineB.toolsList().scopeVersion).toBe(0);
+
+    engineA.replaceActiveTools([
+      {
+        name: "counter.increment",
+        description: "Increment counter",
+      },
+    ]);
+
+    expect(engineA.toolsList().scopeVersion).toBe(engineB.toolsList().scopeVersion);
+    expect(engineB.toolsList().tools.map((tool) => tool.name)).toEqual(["counter.increment"]);
+  });
+
+  it("keeps registerActiveTools atomic when one tool is invalid", () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const before = engine.toolsList();
+
+    expect(() =>
+      engine.registerActiveTools([
+        {
+          name: "counter.increment",
+          description: "Increment counter",
+        },
+        {
+          name: "   ",
+          description: "Invalid tool",
+        } as unknown as { name: string; description: string },
+      ]),
+    ).toThrow("Tool name must be a non-empty string.");
+
+    expect(engine.toolsList()).toEqual(before);
+  });
+
+  it("does not bump scopeVersion for no-op lifecycle operations", () => {
+    const engine = createCoreEngine({ sessionId: "session-a", screenId: "home" });
+    const initialVersion = engine.toolsList().scopeVersion;
+
+    engine.registerActiveTools([]);
+    engine.replaceActiveTools([]);
+    engine.clearActiveTools();
+    engine.setActiveScreen("home");
+
+    expect(engine.toolsList().scopeVersion).toBe(initialVersion);
   });
 });

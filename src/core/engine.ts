@@ -1,5 +1,5 @@
 import { validateInputSchemaArguments } from "./input-schema-validator";
-import { InvalidToolCallArgumentError } from "./tools-call-error";
+import { InvalidToolCallArgumentError, StaleToolCallError } from "./tools-call-error";
 import { createScopedToolRegistry, DEFAULT_SCOPE_IDS } from "./tool-registry";
 import type {
   CoreEngine,
@@ -104,6 +104,14 @@ function normalizeActionType(actionType: string | undefined): string {
   return normalized;
 }
 
+function normalizeScopeVersion(scopeVersion: unknown): number {
+  if (typeof scopeVersion !== "number" || !Number.isSafeInteger(scopeVersion) || scopeVersion < 0) {
+    throw new Error("tools/call scopeVersion must be a non-negative integer when provided.");
+  }
+
+  return scopeVersion;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
@@ -125,12 +133,18 @@ function normalizeToolsCallRequest(request: ToolsCallRequest): ToolsCallRequest 
   if (requestRecord.arguments === undefined) {
     throw new Error("tools/call arguments field must not be undefined.");
   }
+  if (!Object.prototype.hasOwnProperty.call(requestRecord, "scopeVersion")) {
+    throw new Error("tools/call scopeVersion field is required.");
+  }
+
+  const scopeVersion = normalizeScopeVersion(requestRecord.scopeVersion);
 
   return {
     sessionId: normalizeRequestSessionId(requestRecord.sessionId as string),
     callId: normalizeCallId(requestRecord.callId as string),
     name: normalizeToolName(requestRecord.name as string),
     arguments: requestRecord.arguments,
+    scopeVersion,
   };
 }
 
@@ -149,7 +163,7 @@ class InMemoryCoreEngine implements CoreEngine {
   registerTool(name: string): void {
     const normalizedName = normalizeToolName(name);
 
-    this.registry.registerTools(this.currentScope(), [
+    this.registerActiveTools([
       {
         name: normalizedName,
         description: normalizedName,
@@ -170,7 +184,8 @@ class InMemoryCoreEngine implements CoreEngine {
   }
 
   setActiveScreen(screenId: string): void {
-    this.screenId = normalizeScreenId(screenId);
+    const normalizedScreenId = normalizeScreenId(screenId);
+    this.screenId = normalizedScreenId;
   }
 
   listTools(): string[] {
@@ -178,21 +193,33 @@ class InMemoryCoreEngine implements CoreEngine {
   }
 
   toolsList(): ToolsListResponse {
+    const scope = this.currentScope();
     return {
       sessionId: this.sessionId,
       screenId: this.screenId,
-      tools: this.registry.listTools(this.currentScope()),
+      scopeVersion: this.registry.getScopeVersion(scope),
+      tools: this.registry.listTools(scope),
     };
   }
 
   async toolsCall(request: ToolsCallRequest): Promise<ToolsCallResponse> {
     const normalizedRequest = normalizeToolsCallRequest(request);
     const scope = this.currentScope();
+    const scopeVersion = this.registry.getScopeVersion(scope);
 
     if (normalizedRequest.sessionId !== this.sessionId) {
       throw new Error(
         `tools/call sessionId mismatch: expected "${this.sessionId}" but received "${normalizedRequest.sessionId}".`,
       );
+    }
+
+    if (normalizedRequest.scopeVersion !== scopeVersion) {
+      throw new StaleToolCallError({
+        callId: normalizedRequest.callId,
+        toolName: normalizedRequest.name,
+        requestedScopeVersion: normalizedRequest.scopeVersion,
+        currentScopeVersion: scopeVersion,
+      });
     }
 
     const tool = this.registry.getTool(scope, normalizedRequest.name);
