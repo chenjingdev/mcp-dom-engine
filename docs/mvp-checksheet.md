@@ -1,118 +1,24 @@
-# MVP 구현 체크시트
+# 체크리스트
 
 PRD: [docs/product-requirements.md](./product-requirements.md)
 절차: 완료 항목만 체크하고 증적 링크를 남긴다.
+운영 규칙: [AGENTS.md](../AGENTS.md)에서 관리한다.
+수용 기준은 아래 기능 구현 Task의 완료 조건으로 함께 관리한다.
 
-## 0) 운영 규칙
-- [ ] `Task ID` 1개 = 이슈 1개로 발행한다.
-- [ ] 기본 라벨을 붙인다.
-- [ ] 완료 판정 3요소를 모두 채운다.
-- [ ] 증적을 저장한다.
-
-## 1) 크리티컬 패스
-- [ ] CP-01 패키지 경계 확정.
-- [ ] CP-02 선언형 추출/제거.
-- [ ] CP-03 런타임 동등성.
-- [ ] CP-04 직접 연결 검증.
-- [ ] CP-05 fallback 준비/전환.
-- [ ] CP-06 릴리스 게이트.
-
-## 2) Epic E1
-- [ ] E1-S1-T1 패키지 이름/범위/배포 경로 확정.
-- [ ] E1-S1-T2 `exports` 맵 설계.
-- [ ] E1-S2-T3 Core React 의존 제거/가드.
-- [ ] E1-S3-T4 10분 Quickstart 샘플.
-
-## 3) Epic E2
-- [ ] E2-S1-T1 메타 스키마 확정.
-- [ ] E2-S2-T2 `data-mcp-*` 변환 구현.
-- [ ] E2-S2-T3 산출물 메타 제거(strip).
-- [ ] E2-S2-T4 메타 누출 검사 절차 표준화.
-- [ ] E2-S3-T5 누락 필드 에러 규약.
-- [ ] E2-S3-T6 추출/제거 회귀 테스트.
-
-## 4) Epic E3
-- [ ] E3-S1-T1 컴파일 산출물과 등록 모델 연결.
-- [ ] E3-S2-T2 UI/MCP 액션 단일화.
-- [ ] E3-S2-T3 mount/unmount/route cleanup 구현.
-- [ ] E3-S3-T4 DOM 미가용 에러 응답 구현.
-- [ ] E3-S3-T5 상태 동등성 통합 검증.
-
-## 5) Epic E4
-- [ ] E4-S1-T1 직접 연결 PoC.
-- [ ] E4-S2-T2 세션 단위 도구 라우팅.
-- [ ] E4-S2-T3 `callId` 추적 연결.
-- [ ] E4-S3-T4 직접 연결 안정성 벤치.
-- [ ] E4-S3-T5 direct 유지/전환 ADR 기록.
-
-## 6) Epic E5
-- [ ] E5-S1-T1 전환 임계치 확정.
-- [ ] E5-S2-T2 브리지 최소 경로 구현/명세.
-- [ ] E5-S2-T3 브리지 운영 절차 문서화.
-- [ ] E5-S3-T4 Direct->Bridge 전환 런북.
-
-## 7) Epic E6
-- [ ] E6-S1-T1 AC-1~AC-7 테스트/증적 매트릭스 확정.
-- [ ] E6-S1-T2 KPI 수집/리포트 템플릿 고정.
-- [ ] E6-S2-T2 Quickstart 최종 문서.
-- [ ] E6-S2-T3 Known Issues/우회 경로 정리.
-- [ ] E6-S3-T4 Go/No-Go 판정 기록.
-
-## 8) AC
-- [ ] AC-1 빌드 산출물에서 `data-mcp-*` 제거.
-- [ ] AC-2 `tools/list` 결과 = 현재 화면 상태.
-- [ ] AC-3 `tools/call` 결과 = 수동 UI 결과.
-- [ ] AC-4 DOM 미가용 시 예측 가능한 에러 반환.
-- [ ] AC-5 전환/언마운트 후 stale tool 없음.
-- [ ] AC-6 직접 또는 브리지 경로 재현 가능.
-- [ ] AC-7 KPI 측정 체계 연결.
-
-## 9) 리스크 대응
-- [ ] R-01 직접 연결 성공률 저하 대응 준비.
-- [ ] R-02 세션 오염 대응 준비.
-- [ ] R-03 `callId` 누락 대응 준비.
-- [ ] R-04 메타 누출 대응 준비.
-- [ ] R-05 stale tool 잔존 대응 준비.
-- [ ] R-06 KPI 계측 누락 대응 준비.
-
-## 10) 게이트
-- [ ] G0 Scope Freeze.
-- [ ] G1 Build/Runtime Ready.
-- [ ] G2 RC Validation.
-- [ ] G3 Go/No-Go.
-
-## 11) 릴리스 상세
-- [ ] 범위 점검 완료.
-- [ ] `pnpm run lint` 통과.
-- [ ] `pnpm run typecheck` 통과.
-- [ ] `pnpm run build` 통과.
-- [ ] 문서 최신화 완료.
-
-## 12) 주차 마일스톤
-- [ ] Week1 완료.
-- [ ] Week2 완료.
-- [ ] Week3 완료.
-
-## 13) 실행 순서
-- [ ] 1단계 E1 -> E2 완료.
-- [ ] 2단계 E3 완료.
-- [ ] 3단계 E4 완료.
-- [ ] 4단계 E5(조건부) 완료.
-- [ ] 5단계 E6 완료.
-
-## 14) MCP 연결/명령 실행/사용자 QA 계획
-- [ ] P1-설계 MCP 연결 흐름 정의.
-- [ ] P1-구현 MCP 연결 로직 작업 분할.
-- [ ] P1-검증 연결 상태 점검 시나리오 정의.
-- [ ] P1-QA 준비 연결 검증 체크리스트 작성.
-- [ ] P1-완료 기준 MCP 연결 계획 종료 조건 확정.
-- [ ] P2-설계 에이전트 명령 -> 버튼 click 매핑 정의.
-- [ ] P2-구현 명령 실행 파이프라인 작업 분할.
-- [ ] P2-검증 카운트 증가 비교 절차 정의.
-- [ ] P2-QA 준비 재현 절차/증적 템플릿 준비.
-- [ ] P2-완료 기준 명령-click-카운트 체인 종료 조건 확정.
-- [ ] P3-설계 연결 이후 사용자 QA 범위 정의.
-- [ ] P3-구현 사용자 QA 운영 준비 작업 분할.
-- [ ] P3-검증 사용자 QA 판정 규칙 정의.
-- [ ] P3-QA 준비 사용자 실행 안내 공개.
-- [ ] P3-완료 기준 사용자 QA 종료 조건 확정.
+## Task
+- [ ] F-01 패키지 구조 구현: 단일 npm 패키지 기준으로 Core(React 비종속)와 선택적 React 어댑터 진입점을 분리한다.
+- [ ] F-02 선언형 메타 계약 구현: `data-mcp-name`, `data-mcp-description` 필수 검증과 확장 필드(`data-mcp-*`) 매핑 규칙을 코드로 고정한다.
+- [ ] F-03 빌드 추출 파이프라인 구현: 빌드 시 `data-mcp-*`를 도구 메타로 추출하고 런타임 DOM 자동 스캔/자동등록 경로는 제거한다.
+- [ ] F-04 산출물 메타 제거 구현: production 빌드 결과에서 `data-mcp-*` 문자열이 0건이 되도록 strip 단계를 구현한다.
+- [ ] F-05 `tools/list` 구현: 세션/화면 기준 활성 도구만 노출되도록 레지스트리와 조회 API를 구현한다.
+- [ ] F-06 `tools/call` 디스패처 구현: `name`, `arguments`, `sessionId`, `callId`를 받아 선언된 액션(기본 `click`)을 실행한다.
+- [ ] F-07 인자 스키마 검증 구현: 실행 전에 `inputSchema` 검증을 통과한 호출만 실행하고 실패 시 `INVALID_ARGUMENT`를 반환한다.
+- [ ] F-08 라이프사이클 동기화 구현: mount/unmount/route 전환 시 도구 등록 상태를 동기화하고 stale 호출은 `STALE_TOOL`로 거부한다.
+- [ ] F-09 표준 오류 모델 구현: `TOOL_NOT_FOUND`, `TARGET_NOT_ACTIONABLE`, `SESSION_MISMATCH`, `ACTION_EXECUTION_FAILED`, `POLICY_DENIED`를 일관 응답 형식으로 반환한다.
+- [ ] F-10 클릭 동등성 구현: 버튼 도구 호출이 실제 DOM click 핸들러를 동일 경로로 타고 카운트를 호출당 정확히 `+1` 증가시키도록 보장한다.
+- [ ] F-11 direct 연결 구현: direct 전송 경로를 기본값으로 제공하고 `_meta.transport=direct` 추적값을 노출한다.
+- [ ] F-12 bridge fallback 구현: direct 기준 미달 또는 불가 시 bridge로 자동 전환되고 동일 인터페이스(`tools/list`, `tools/call`)를 유지한다.
+- [ ] F-13 호출 추적 구현: 모든 호출 결과에 `callId`, `durationMs`, `errorCode`, `transport`를 남겨 추적 가능하게 한다.
+- [ ] F-14 동등성 회귀 테스트 구현: `tools/list`와 화면 상태 일치, `tools/call`과 수동 UI 결과 동등성, click `+1` 보장을 자동 테스트로 고정한다.
+- [ ] F-15 Quickstart 샘플 구현: 설치부터 첫 `tools/call` 성공까지 재현 가능한 예제 앱/문서를 제공한다.
+- [ ] F-16 최종 사용자 QA 경로 구현: 연결 완료 후 명령 기반 클릭/카운트 검증을 수행하고 Pass 결과를 남길 수 있게 한다.

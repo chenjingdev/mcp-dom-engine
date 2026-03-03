@@ -12,6 +12,17 @@ Stop only when:
 - Always select the next unchecked checklist item.
 - Execute one checklist item at a time with strict orchestration.
 
+### Checklist Source of Truth
+- Treat `docs/mvp-checksheet.md` as the authoritative checklist for execution status.
+- The run is not complete until every unchecked item in `docs/mvp-checksheet.md` is completed and verified.
+
+### Execution Policy (Mandatory)
+- `Task ID` 1개는 이슈 1개에 1:1로 매핑한다.
+- 이슈 생성 시 기본 라벨을 적용한다.
+- 작업 완료 판정 시 3요소(구현, 독립 리뷰 2건, 검증)를 모두 충족한다.
+- 증적(로그, 테스트 결과, 링크)을 기록하고 보관한다.
+- `docs/mvp-checksheet.md`에는 Task 단위 실행 항목만 유지한다.
+
 ### Worktree Isolation Rule (Mandatory)
 - All implementation and review work must be done in an isolated Git worktree.
 - Never implement directly in the main working directory.
@@ -22,9 +33,15 @@ Stop only when:
 1. Create a fresh worktree for the current checklist task.
 2. Run all sub-agents only inside that worktree.
 3. Integrate and validate results in the same worktree.
-4. Apply/merge validated results back to the main branch/workspace.
-5. Delete the task worktree.
-6. Create a brand-new worktree for the next checklist task.
+4. Commit validated results to a task-scoped temporary branch (never `main`).
+5. Integrate the task result into the ongoing checklist integration branch (not `main`).
+6. Delete the task worktree and delete the task-scoped temporary branch.
+7. Create a brand-new worktree for the next checklist task.
+
+### Main Merge Gate (Mandatory)
+- Do not merge into `main` while `docs/mvp-checksheet.md` still contains unchecked items.
+- Continue executing checklist work until `docs/mvp-checksheet.md` is fully complete and verified, unless the user explicitly instructs you to stop.
+- Merge into `main` only after the full checksheet run has passed final acceptance verification.
 
 ### Sub-Agent Orchestration (Per Task)
 1. **Sub-Agent 1 (Implementation Agent)**
@@ -57,5 +74,7 @@ A checklist item is complete only if all are true:
 ### Anti-Shortcut Rule
 - Do not skip reviews.
 - Do not merge unreviewed implementation.
+- Do not merge partial progress into `main` before all `docs/mvp-checksheet.md` items are complete.
 - Do not batch-close unchecked items without verification.
 - Do not continue using old worktrees or old sub-agents for a new task.
+- Do not leave stale task-scoped temporary branches after task integration.
